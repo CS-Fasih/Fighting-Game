@@ -7,7 +7,7 @@ import { commit, save, today, type Mission } from './save';
 
 export interface Skin { name: string; price: number; pass?: boolean; }
 export const SKINS: Skin[] = [{ name: 'On Shift', price: 0 }, { name: 'Late Shift', price: 900 }, { name: 'Day Off', price: 2400 }, { name: 'Golden Hour', price: 0, pass: true }];
-export function lookFor(c: number, skin: number): Look3D { const id = ROSTER[c]?.id; if (!id) return {}; return skin === 1 ? { tint: 'late' } : skin === 2 ? { model: id + '_off' } : skin === 3 ? { gold: true } : {}; }
+export function lookFor(c: number, skin: number): Look3D { const id = ROSTER[c]?.id; if (!id) return {}; return skin === 1 ? { tint: 'late' } : skin === 2 ? { tint: 'off' } : skin === 3 ? { gold: true } : {}; }
 
 export const FIGHTER_PRICE: Record<string, number> = { terminus: 2000, suds: 2000, brine: 2000, lullaby: 2600, bramble: 2600, latch: 3200, curfew: 6000 };
 /** two fighters you do not own are free to try every day */

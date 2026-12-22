@@ -7,7 +7,10 @@ export interface PartMaps { color: THREE.Texture; normal: THREE.Texture; surface
 export interface ModelAsset { meta: ModelMeta; geo: THREE.BufferGeometry[]; maps: PartMaps[] }
 const cache = new Map<string, Promise<ModelAsset>>(), texs = new Map<string, Promise<THREE.Texture>>();
 /** phones with little memory load the textures at half size */
-export const memory = { half: false };
+export const memory = { half: false, light: false };
+const swaps = new Set<{ g: THREE.BufferGeometry; full: THREE.BufferAttribute; light: THREE.BufferAttribute }>();
+/** weaker phones draw the lighter version of every fighter: same points, about a third of the triangles */
+export function setLight(on: boolean) { if (memory.light === on) return; memory.light = on; for (const s of swaps) s.g.setIndex(on ? s.light : s.full); }
 
 export function loadTexture(url: string, srgb = true): Promise<THREE.Texture> {
   const k = url + (memory.half ? '|h' : ''); let p = texs.get(k); if (p) return p;
@@ -23,7 +26,7 @@ export function loadModel(id: string, base = import.meta.env.BASE_URL): Promise<
     const dir = `${base}assets/models/${id}/`; const [meta, buf] = await Promise.all([fetch(dir + 'meta.json').then((r) => r.json() as Promise<ModelMeta>), fetch(dir + 'mesh.bin').then((r) => r.arrayBuffer())]);
     const geo = meta.parts.map((part) => {
       const g = new THREE.BufferGeometry(), L = part.layout, arr = (k: string) => new TYPES[L[k].t](buf, L[k].o, L[k].n);
-      g.setAttribute('position', new THREE.BufferAttribute(arr('position'), 3)); g.setAttribute('normal', new THREE.BufferAttribute(arr('normal'), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(arr('uv'), 2, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(arr('skinIndex'), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(arr('skinWeight'), 4, true)); g.setIndex(new THREE.BufferAttribute(arr('index'), 1));
+      g.setAttribute('position', new THREE.BufferAttribute(arr('position'), 3)); g.setAttribute('normal', new THREE.BufferAttribute(arr('normal'), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(arr('uv'), 2, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(arr('skinIndex'), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(arr('skinWeight'), 4, true)); const full = new THREE.BufferAttribute(arr('index'), 1); if (L.lod) { const w = { g, full, light: new THREE.BufferAttribute(arr('lod'), 1) }; swaps.add(w); g.setIndex(memory.light ? w.light : full); } else g.setIndex(full);
       if (part.morphs?.length) { g.morphTargetsRelative = true; g.morphAttributes.position = part.morphs.map((n) => { const src = arr('m_' + n) as Int16Array, o = new Float32Array(src.length); for (let i = 0; i < o.length; i++) o[i] = src[i] / 200000; const a = new THREE.BufferAttribute(o, 3); a.name = n; return a; }); }
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.6); return g;
     });

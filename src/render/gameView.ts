@@ -6,7 +6,7 @@ import { M, Ph, St, type GameEvent, type Match, type MatchCfg } from '../sim/typ
 import { INTRO_FIRST } from '../sim/engine';
 import { FighterView } from './fighterView';
 import { Fx, Spectacle } from './fx';
-import { loadModel, loadTint, type ModelAsset } from './actor';
+import { loadModel, loadTint, setLight, type ModelAsset } from './actor';
 import { loadMotions } from './motion';
 import { modelId } from './models';
 import { Sun } from './sun';
@@ -32,7 +32,7 @@ export class GameView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
     const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor(0x0a0718); this.scene.add(this.fx.group, this.show.group, this.sun.group); this.resize();
   }
-  setQuality(q: Quality) { this.quality = q; this.scale = 1; this.resize(); this.sun.quality(q); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; }
+  setQuality(q: Quality) { this.quality = q; this.scale = 1; this.resize(); this.sun.quality(q); setLight(q !== 'high'); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; }
   resize() {
     const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.15 : 0.8;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value); this.stage?.mirror?.size(this.quality === 'high' ? 320 : 160, w / h);
