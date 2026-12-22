@@ -13,6 +13,7 @@ MOODS = {  # face muscles per expression: (muscle, amount)
  'smile': [('mouth-corner-puller', 1.25), ('eye-left-slit', .45), ('eye-right-slit', .45), ('mouth-elevation', .15)],
  'sad': [('eyebrows-left-inner-up', 1.7), ('eyebrows-right-inner-up', 1.7), ('mouth-depression', 1.1), ('eye-left-slit', .6), ('eye-right-slit', .6), ('eyebrows-left-down', .35), ('eyebrows-right-down', .35)]}
 SOFT = dict(joule='bob', lullaby='bob', dirtnap='bob', sameday='bob', brine='beard', bramble='afro', broth='bun')
+SHADES = {'curfew'}
 CHEEK = [50, 280, 205, 425, 118, 347, 101, 330, 36, 266, 187, 411]
 def tg_of(tri, f, n):
     o = np.zeros(n, int); o[f[:, 0]] = tri; o[f[:, 1]] = tri; o[f[:, 2]] = tri; return o
@@ -131,6 +132,7 @@ def main(d, b, portrait, tris=20000):
     for e, (U_, L_, Br) in EYE.items():
         a, bq, br = Q[U_], Q[L_], Q[Br]; a, bq, br = a[np.argsort(a[:, 0])], bq[np.argsort(bq[:, 0])], br[np.argsort(br[:, 0])]; x = lv[:, 0]; y = lv[:, 1]; uu, ll = np.interp(x, a[:, 0], a[:, 1]), np.interp(x, bq[:, 0], bq[:, 1]); op = np.maximum(uu - ll, 0) * ((x > a[0, 0]) & (x < a[-1, 0])); top = np.maximum(np.interp(x, br[:, 0], br[:, 1]) * .8 + uu * .2, uu + .035 * h); tt = np.clip((y - uu) / (top - uu), 0, 1); ny = np.where(y > uu, y - (1 - tt * tt * (3 - 2 * tt)) * op * .93, np.where(y > ll, ll + (y - ll) * .07, y)); i = np.nonzero(vf & (op > 0) & (y > ll - .003 * h) & (y < top) & (np.abs(ny - y) > 1e-6))[0]
         if len(i): p = lv[i].copy(); keepz = lv[i, 2] - front(lv[i])[:, 2]; p[:, 1] = ny[i]; q = front(p, .0035 * h); q[:, 2] += np.maximum(keepz, 0) * .5; sh[i] = np.stack([np.zeros(len(i)), ny[i] - y[i], q[:, 2] - lv[i, 2]], 1); L(f"  lid {e}: {len(i)} points, opening {op.max() * 1000:.1f} mm")
+    if os.path.basename(d.rstrip('/')).rsplit('_', 1)[0] in SHADES: sh[:] = 0; L('  sunglasses: eyelids stay still')
     mor['shut'] = sh
     # inside of the mouth: a dark pocket, two rows of teeth and a tongue
     ww = lip[-1, 0] - lip[0, 0]; ctr = lip[24]; nu = 17; U = np.linspace(0, 1, nu); lx = np.interp(U, np.linspace(0, 1, 48), lip[:, 0]); ly = np.interp(U, np.linspace(0, 1, 48), lip[:, 1]); lz = np.interp(U, np.linspace(0, 1, 48), lip[:, 2]); fc = [(lv.astype(np.float64), lf)]; tag = [np.zeros(len(lf), int)]; ex = {m: [mor[m]] for m in mor}; o = nv; side = [u_]
