@@ -1,0 +1,2 @@
+import sys, numpy as np; sys.path.insert(0,'t2'); from paint import *; from PIL import Image; from facefind import find; import os
+d=sys.argv[1]; h=float(sys.argv[2]); z=np.load(d+'/hi.npz'); v,f,a=z['v'],z['f'],z['a']; face=np.load(d+'/face3d_b.npy') if os.path.exists(d+'/face3d_b.npy') else find(d,.2,'_b'); a,_=clean(v,f,a,skin_of(v,a,face),h); view=front_view(v,f,a); project(np.zeros((4,4,3),np.float32), np.ones((4,4),bool), np.zeros((16,3)), np.tile([0,-1.,0],(16,1)), view, Image.open(f't2/in/{os.path.basename(d)}.png'), save=d+'/match.jpg')

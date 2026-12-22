@@ -84,6 +84,14 @@ def square(im):
     n = np.asarray(im).astype(np.float32) / 255
     return Image.fromarray((n[..., :3] * n[..., 3:4] * 255).astype(np.uint8))
 
+FAST = True
+def multistep(s, model, x, cond, steps, rescale_t, guidance_interval, **kw):
+    """second order: every step also uses the direction of the one before (Adams-Bashforth), so 8 steps are as exact as many more plain ones"""
+    t = np.linspace(1, 0, steps + 1); t = (rescale_t * t / (1 + (rescale_t - 1) * t)).tolist(); old = hold = zone = None; lo, hi = guidance_interval
+    for a, b in zip(t[:-1], t[1:]):
+        h = a - b; v = s._get_model_prediction(model, x, a, cond, guidance_interval=guidance_interval, **kw)[2]; z = lo <= a <= hi
+        d = v + (v - old) * (h / (2 * hold)) if old is not None and z == zone else v; x = x - d * h; old, hold, zone = v, h, z
+    return x
 class Views:
     """Use every view of the figure: average what the model sees from each one."""
     def __init__(self, base, cs, mode): self.base, self.cs, self.mode, self.i = base, cs, mode, 0
@@ -112,6 +120,7 @@ class Views:
                     b = b * (sa / sb) * r + b * (1 - r); pred = s._xstart_to_pred(x_t, t, b)
                 return pred
             s._inference_model = many
+        if FAST and n == 1: return multistep(s, model, noise, cond=self.cs[0], neg_cond=self.cs[0][:, :1] * 0, **p, **kw)
         return s.sample(model, noise, cond=self.cs[0], neg_cond=self.cs[0][:, :1] * 0, verbose=False, **p, **kw).samples
 
 def norm(slat, key, back=False):
@@ -120,7 +129,7 @@ def norm(slat, key, back=False):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("out"); ap.add_argument("seed", type=int); ap.add_argument("imgs", nargs="+")
-    ap.add_argument("--res", type=int, default=1024); ap.add_argument("--mode", default="mean"); ap.add_argument("--steps", type=int, default=12)
+    ap.add_argument("--res", type=int, default=1024); ap.add_argument("--mode", default="mean"); ap.add_argument("--steps", type=int, default=8)
     ap.add_argument("--decode", action="store_true")
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); o = a.out + "/"
     def finish(s, x, res):

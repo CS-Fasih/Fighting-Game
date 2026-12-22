@@ -73,7 +73,14 @@ def weights(V, F, P, cell, wv, wf, power=3.2, smooth=6, log=print):
         seed = np.full(solid.shape, -1., np.float32); k = d < max(cell * 1.5, d.min() + cell); seed[tuple(idx[k].T)] = d[k]; q = spread(solid, seed, cell); far = np.full(solid.shape, 1e9, np.float32); far[tuple(idx.T)] = d * 1.6 + .02; D[b] = np.where(q > 1e8, far, q)
     # read at the skin: nearest inside cell
     near = ndi.distance_transform_edt(~solid, return_distances=False, return_indices=True); g = np.clip(((wv - lo) / cell).astype(int), 0, np.array(solid.shape) - 1); q = near[:, g[:, 0], g[:, 1], g[:, 2]]; d = D[:, q[0], q[1], q[2]].T
-    m = d.min(1, keepdims=True); w = 1 / (d / (m + cell * .6) + .02) ** (2 * power); w[d > 1e8] = 0
+    # how thick is each part of the body? a spot 14 cm from the arm bone is far away for an arm, but close for a belly
+    near_ = d.argmin(1); r = np.zeros(len(BONES)); H = V[:, 1].max(); perp = {}
+    for b, n in enumerate(BONES):
+        A, E = S[n][0]; t = ((wv - A) @ (E - A)) / max((E - A) @ (E - A), 1e-9); mk = (near_ == b) & (t > .25) & (t < .85); mk = mk if mk.sum() > 30 else near_ == b; r[b] = np.clip(np.median(d[mk, b]), .02 * H, .2 * H) if mk.sum() > 10 else .05 * H; perp[b] = np.linalg.norm(wv - A - np.clip(t, 0, 1)[:, None] * (E - A), axis=1)
+    for a_, b_ in (('armL', 'armR'), ('foreL', 'foreR'), ('handL', 'handR'), ('thighL', 'thighR'), ('shinL', 'shinR'), ('footL', 'footR'), ('toeL', 'toeR'), ('clavL', 'clavR')): i, j = BONES.index(a_), BONES.index(b_); r[i] = r[j] = (r[i] + r[j]) / 2
+    log('  thickness cm', {n: round(float(r[b]) * 100, 1) for b, n in enumerate(BONES) if n[-1] != 'R'}); dn = d / r[None]; m = dn.min(1, keepdims=True); w = 1 / (dn / (m + .06) + .02) ** (2 * power); w[d > 1e8] = 0
+    for n in ('armL', 'armR', 'foreL', 'foreR', 'handL', 'handR'): b = BONES.index(n); q = np.clip((perp[b] / r[b] - 1.45) / .7, 0, 1); w[:, b] *= 1 - q * q * (3 - 2 * q)
+    w[w.sum(1) < 1e-12] = 1e-6
     return w, d
 def finish(w, wf, n, smooth, keep=4):
     from scipy.sparse import coo_matrix, diags

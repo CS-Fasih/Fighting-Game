@@ -18,14 +18,14 @@ const EDGE = /* glsl */`
   vec3 V = normalize( vViewPosition ); float nv = saturate( dot( normal, V ) ), fr = pow( 1. - nv, 2.6 ); float edge = mix( fr, smoothstep( .16, .34, fr ), .55 );
   float side = normal.x + .18 * normal.y; vec3 rim = uRimL * smoothstep( .02, .62, -side ) + uRimR * smoothstep( .02, .62, side );
   outgoingLight += rim * edge * uRim * uRimPow * ( .3 + 1.1 * diffuseColor.rgb ) * uAoKeep;
-  outgoingLight = mix( outgoingLight, uFlash * 1.6, uFlashAmt );
+  outgoingLight = mix( outgoingLight, uFlash * 1.5, uFlashAmt * ( .1 + .62 * smoothstep( .2, .8, 1. - nv ) ) ); outgoingLight += uFlash * diffuseColor.rgb * uFlashAmt * .4;
 }
 #include <opaque_fragment>`;
 
 export interface PaintUniforms { uFlash: { value: THREE.Color }; uFlashAmt: { value: number }; uRim: { value: number }; uSoft: { value: number }; uDissolve: { value: number } }
 export type Paint = THREE.MeshStandardMaterial & { userData: { u: PaintUniforms } };
 
-export interface PaintOpts { map?: THREE.Texture | null; normalMap?: THREE.Texture | null; surface?: THREE.Texture | null; color?: THREE.ColorRepresentation; emissive?: THREE.ColorRepresentation; emissiveMap?: THREE.Texture | null; rough?: number; metal?: number; rim?: number; soft?: number; vertexColors?: boolean; side?: THREE.Side; transparent?: boolean; bump?: number }
+export interface PaintOpts { map?: THREE.Texture | null; normalMap?: THREE.Texture | null; surface?: THREE.Texture | null; color?: THREE.ColorRepresentation; emissive?: THREE.ColorRepresentation; emissiveMap?: THREE.Texture | null; rough?: number; metal?: number; rim?: number; soft?: number; vertexColors?: boolean; /** metal and roughness come with every point */ stuff?: boolean; side?: THREE.Side; transparent?: boolean; bump?: number }
 
 /** lit surface used for fighters and the things they hold */
 export function paint(o: PaintOpts = {}): Paint {
@@ -35,12 +35,13 @@ export function paint(o: PaintOpts = {}): Paint {
   const u: PaintUniforms = { uFlash: { value: new THREE.Color(1, 1, 1) }, uFlashAmt: { value: 0 }, uRim: { value: o.rim ?? 1 }, uSoft: { value: o.soft ?? 0.7 }, uDissolve: { value: 0 } }; m.userData.u = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, { uRimL: light.uRimL, uRimR: light.uRimR, uRimPow: light.uRimPow });
-    s.fragmentShader = 'uniform vec3 uFlash, uRimL, uRimR; uniform float uFlashAmt, uRim, uRimPow, uSoft, uDissolve;\n' + s.fragmentShader.replace('#include <lights_physical_pars_fragment>', PHYS).replace('#include <opaque_fragment>', EDGE.replace('uAoKeep', '1.'))
+    s.fragmentShader = 'uniform vec3 uFlash, uRimL, uRimR; uniform float uFlashAmt, uRim, uRimPow, uSoft, uDissolve;\n' + s.fragmentShader.replace('#include <lights_physical_pars_fragment>', PHYS).replace('#include <opaque_fragment>', EDGE.replace('uAoKeep', o.surface ? 'smoothstep( .04, .5, surf.b )' : '1.'))
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if ( uDissolve > 0. ) { vec2 g = floor( gl_FragCoord.xy / 3. ); if ( fract( sin( dot( g, vec2( 41.3, 289.1 ) ) ) * 43758.5453 ) < uDissolve ) discard; }');
     // surface texture: red = metal, green = roughness, blue = shade in the folds
     if (o.surface) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness; vec4 surf = texture2D( roughnessMap, vRoughnessMapUv ); roughnessFactor *= clamp( surf.g, .18, 1. );').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * smoothstep( .35, .8, surf.r );').replace('#include <aomap_fragment>', '{ float ao = surf.b; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao; reflectedLight.directDiffuse *= mix( 1., ao, .35 ); }');
   };
-  m.customProgramCacheKey = () => 'paint' + (o.surface ? 1 : 0); return m;
+  if (o.stuff) { m.metalness = 1; m.roughness = 1; const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old.call(m, s, r); s.vertexShader = 'attribute vec2 stuff; varying vec2 vStuff;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vStuff = stuff;'); s.fragmentShader = 'varying vec2 vStuff;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vStuff.y;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vStuff.x;'); }; }
+  m.customProgramCacheKey = () => 'paint' + (o.surface ? 1 : 0) + (o.stuff ? 's' : ''); return m;
 }
 
 /** thin ink line: the mesh again, grown a little on screen and turned inside out */
