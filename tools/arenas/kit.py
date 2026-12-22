@@ -96,7 +96,7 @@ class Kit:
             y = (H * (.44 if sub else .5)) - th / 2
             for l, b in zip(L, bb): dr.text(((W - (b[2] - b[0])) / 2 - b[0], y - b[1]), l, font=f, fill=col, stroke_width=grow, stroke_fill=col); y += b[3] - b[1] + size * .22
         if neon:
-            g = Image.new('RGB', (W, H), (0, 0, 0)); draw(ImageDraw.Draw(g), fg, 4); g = g.filter(ImageFilter.GaussianBlur(px * .06)); im = ImageChops.add(im, ImageEnhance.Brightness(g).enhance(1.5)); d = ImageDraw.Draw(im); draw(d, fg, 2); draw(d, '#ffffff')
+            g = Image.new('RGB', (W, H), (0, 0, 0)); draw(ImageDraw.Draw(g), fg, 4); g = g.filter(ImageFilter.GaussianBlur(px * .06)); c_ = [v / 255 for v in hexc(fg)]; lum = .3 * c_[0] + .59 * c_[1] + .11 * c_[2]; deep = Image.new('RGB', (W, H), tuple(int(255 * (v ** 1.7)) for v in c_)); g = ImageChops.multiply(g, deep) if lum > .55 else g; im = ImageChops.add(im, ImageEnhance.Brightness(g).enhance(1.5 * max(.55, min(1., .5 / lum)))); d = ImageDraw.Draw(im); draw(d, fg, 2); draw(d, '#ffffff')
         else: draw(d, fg)
         if sub: f2 = fnt(font, int(H * .17)); b = d.textbbox((0, 0), sub, font=f2); d.text(((W - b[2] + b[0]) / 2, H * .76), sub, font=f2, fill=fg)
         s.signs.append(name); return s.picture(name, im, emit=emit)
