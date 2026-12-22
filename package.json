@@ -1,0 +1,29 @@
+{
+  "name": "fight-shift",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FIGHT SHIFT - a night-shift fighting game with rounds, tag teams and rollback online play",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "server:dev": "wrangler dev --config server/wrangler.jsonc --port 8787",
+    "server:deploy": "wrangler deploy --config server/wrangler.jsonc",
+    "android:sync": "npm run build && cap sync android"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
