@@ -12,7 +12,7 @@ import { loadStage, type Stage } from './stage';
 import { light } from './toon';
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface Look3D { tex?: string; hand?: string; }
+export interface Look3D { tex?: string; hand?: string; model?: string; gold?: boolean; }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const io = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -35,10 +35,10 @@ export class GameView {
   }
   async load(cfg: MatchCfg, looks: Look3D[] = []) {
     this.unload();
-    const [stage, ...as] = await Promise.all([loadStage(cfg.stage), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const a = await loadFighterAsset(ROSTER[c].id); const l = looks[i]; const t = l?.tex ? await loadTexture(l.tex) : undefined; return { a, t, h: l?.hand }; })]);
+    const [stage, ...as] = await Promise.all([loadStage(cfg.stage), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const l = looks[i], a = await loadFighterAsset(l?.model ?? ROSTER[c].id); const t = l?.tex ? await loadTexture(l.tex) : undefined; return { a, t, h: l?.hand, g: l?.gold }; })]);
     this.stage = stage as Stage; this.scene.add(this.stage.group);
-    cfg.chars.forEach((c, i) => { const e = as[i] as { a: any; t?: THREE.Texture; h?: string } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t, e.h); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
-    this.setQuality(this.quality); this.mode = ''; this.renderer.compile(this.scene, this.camera);
+    cfg.chars.forEach((c, i) => { const e = as[i] as { a: any; t?: THREE.Texture; h?: string; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t, e.h); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
+    this.setQuality(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
   }
   unload() { this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.views.forEach((v, i) => { v?.group.removeFromParent(); v?.shadow.removeFromParent(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
 
@@ -101,13 +101,20 @@ export class GameView {
     if (cut && !soft) { this.pos.copy(P); this.look.copy(L); } this.mode = mode;
     const t = 1 - Math.exp(-k * dt); this.pos.lerp(P, t); this.look.lerp(L, 1 - Math.exp(-k * 1.25 * dt)); this.dark += (dark - this.dark) * Math.min(1, dt * 9);
     this.shakeT += dt * 46; const sh = this.fx.shake; this.fx.shake = Math.max(0, sh - dt * (0.4 + sh * 5)); this.punch = Math.max(0, this.punch - dt * 1.4);
+    this.offNow += (this.offset - this.offNow) * Math.min(1, dt * 4); if (Math.abs(this.offNow) > 0.002) this.camera.setViewOffset(this.canvas.clientWidth, this.canvas.clientHeight, this.offNow * this.canvas.clientWidth, 0, this.canvas.clientWidth, this.canvas.clientHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     this.camera.position.set(this.pos.x + Math.sin(this.shakeT * 1.1) * sh, this.pos.y + Math.sin(this.shakeT * 1.7 + 1) * sh, this.pos.z - this.punch * 0.25); this.camera.up.set(Math.sin(this.shakeT * 1.3) * sh * 0.16, 1, 0); this.camera.lookAt(this.look.x + Math.sin(this.shakeT) * sh * 0.4, this.look.y + Math.cos(this.shakeT * 1.4) * sh * 0.4, 0);
   }
 
-  frame(cur: Match, prev: Match, alpha: number, dt: number) {
+  /** pushes the picture sideways (-0.5..0.5 of the screen) so a panel can sit next to the winner */
+  offset = 0; private offNow = 0; private slip: { x: number; y: number }[] = [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
+
+  frame(cur: Match, prev: Match, alpha: number, dt: number, corrected = false) {
     this.time += dt; light.uTime.value = this.time; const s = cur;
     const stopped = (t: number) => s.stopT > 0 && s.stopBy !== t;
-    this.views.forEach((v, i) => { if (!v) return; const f = s.fs[i], o = act(s, 1 - f.team); v.update(s, f, prev.fs[i], o, alpha, stopped(f.team) ? 0 : dt); const lim = v.trail.limb, T = v.tips; const tip = lim === 'w' ? T.w : T[lim], mid = lim === 'w' ? T.wm : lim === 'l' ? T.lm : lim === 'r' ? T.rm : lim === 'a' ? T.am : T.bm; if (f.stop <= 0 || !v.trail.on) this.trails[i]!.push(tip, mid, v.trail.on && v.group.visible, dt); });
+    this.views.forEach((v, i) => { if (!v) return; const f = s.fs[i], o = act(s, 1 - f.team); const g = v.group.position, ox = g.x, oy = g.y; v.update(s, f, prev.fs[i], o, alpha, stopped(f.team) ? 0 : dt);
+      // a late packet moved this fighter: glide to the right place instead of jumping
+      const c = this.slip[i]; if (corrected) { const dx = ox - g.x, dy = oy - g.y; if (Math.abs(dx) < 1.3 && Math.abs(dy) < 1.3) { c.x = dx; c.y = dy; } } if (c.x || c.y) { const k = Math.exp(-dt * 16); c.x *= k; c.y *= k; if (Math.abs(c.x) + Math.abs(c.y) < 0.004) c.x = c.y = 0; g.x += c.x; g.y += c.y; v.shadow.position.x += c.x; }
+      const lim = v.trail.limb, T = v.tips; const tip = lim === 'w' ? T.w : T[lim], mid = lim === 'w' ? T.wm : lim === 'l' ? T.lm : lim === 'r' ? T.rm : lim === 'a' ? T.am : T.bm; if (f.stop <= 0 || !v.trail.on) this.trails[i]!.push(tip, mid, v.trail.on && v.group.visible, dt); });
     if (this.show.active) { const A = act(s, 0), B = act(s, 1), f = A.st === St.Cine && A.mv >= 0 ? A : B.st === St.Cine && B.mv >= 0 ? B : null; if (!f) this.show.stop(); else { const v = act(s, 1 - f.team), dur = ROSTER[f.c].moves[f.mv].super!.dur; this.show.update(f.sf + alpha, dur, (f.x + v.x) / 2 / M, v.x / M, f.face, this.time, dt); } }
     this.direct(s, alpha, dt);
     if (this.stage) { this.stage.setDark(Math.max(this.dark, s.stopT > 0 ? 0.7 : 0), 1); this.stage.update(this.time, dt, s.f / BEAT); } light.uRimPow.value = 1 + this.dark * 0.6;

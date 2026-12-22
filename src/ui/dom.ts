@@ -8,6 +8,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Record<
   }
   add(e, kids); return e;
 }
+/** append children; null and false are left out */
+export const put = (e: Node, ...kids: Child[]) => add(e, kids);
 function add(e: Node, kids: Child[]) { for (const c of kids) { if (c === null || c === undefined || c === false) continue; if (Array.isArray(c)) add(e, c); else e.appendChild(c instanceof Node ? c : document.createTextNode(String(c))); } }
 export function svg(body: string, box = '0 0 48 48', cls = ''): SVGSVGElement { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', box); if (cls) s.setAttribute('class', cls); s.innerHTML = body; return s; }
 export const clear = (e: Element) => { while (e.firstChild) e.firstChild.remove(); };

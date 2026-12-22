@@ -73,6 +73,8 @@ export class FighterModel {
     this.hands = { L: mk('L', fist(), true), R: mk('R', fist(), true), Lo: mk('L', palm(), false), Ro: mk('R', palm(), false) };
     for (const m of [this.body, this.line, this.mirror]) { m.bind(this.rig.skeleton, id); m.frustumCulled = false; }
   }
+  /** the Golden Hour outfit: everything but the face turns to gold */
+  gild() { for (const m of [this.mat, this.handMat]) { m.defines.GOLD = 1; m.needsUpdate = true; } }
   /** swap between fists and open hands */
   open(l: boolean, r: boolean) { const h = this.hands!; h.L.visible = !l; h.Lo.visible = l; h.R.visible = !r; h.Ro.visible = r; }
 }

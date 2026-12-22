@@ -74,6 +74,9 @@ void main(){
   #ifdef VCOL
   base *= vCol;
   #endif
+  #ifdef GOLD
+  { float l = dot(base, vec3(.32,.52,.16)); vec3 g = mix(vec3(.24,.10,.02), vec3(1.,.80,.30), smoothstep(.03,.75,l)) + vec3(1.,.95,.7)*pow(l,4.)*.45; base = mix(g, base, vHead*.72); }
+  #endif
   if (uDissolve > 0.) { float n = noise(gl_FragCoord.xy*.05)*.6 + noise(gl_FragCoord.xy*.17)*.4; if (n < uDissolve) discard; }
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(-vP);

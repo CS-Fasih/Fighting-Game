@@ -180,7 +180,7 @@ export class Ladder extends DurableObject<Env> {
     this.ctx.storage.sql.exec('UPDATE players SET rating = rating + ?, wins = wins + 1 WHERE id = ?', gain, win); this.ctx.storage.sql.exec('UPDATE players SET rating = rating - ?, losses = losses + 1 WHERE id = ?', loss, lose); return { win: a.rating + gain, lose: b.rating - loss, gain, loss };
   }
   async top(id: string) {
-    const top = this.ctx.storage.sql.exec<{ name: string; rating: number; wins: number; losses: number }>('SELECT name, rating, wins, losses FROM players WHERE wins + losses > 0 ORDER BY rating DESC LIMIT 50').toArray(); const me = id ? this.row(id) : undefined;
+    const top = this.ctx.storage.sql.exec<{ id: string; name: string; rating: number; wins: number; losses: number }>('SELECT id, name, rating, wins, losses FROM players WHERE wins + losses > 0 ORDER BY rating DESC LIMIT 50').toArray().map(({ id: q, ...r }) => ({ ...r, me: q === id })); const me = id ? this.row(id) : undefined;
     return { top, me: me ? { rating: me.rating, wins: me.wins, losses: me.losses, place: 1 + this.ctx.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM players WHERE rating > ? AND wins + losses > 0', me.rating).one().n } : null };
   }
   /** delete everything the server knows about a player */

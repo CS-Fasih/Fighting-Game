@@ -1,0 +1,63 @@
+import * as THREE from 'three';
+import { copyMatch, createMatch, startMove, step } from '../sim/engine';
+import { ROSTER } from '../sim/roster';
+import { M, Ph, St, type GameEvent, type Match } from '../sim/types';
+import { FighterView } from './fighterView';
+import type { Look3D } from './gameView';
+import { loadFighterAsset, loadTexture } from './model';
+import type { PosePart } from './pose';
+import { loadStage, type Stage } from './stage';
+import { light } from './toon';
+
+export interface Spot { c: number; look: Look3D; x: number; z?: number; face: 1 | -1; pose?: 'intro' | 'win' | 'stance'; }
+interface Demo { cur: Match; prev: Match; acc: number; left: number; wait: number; move: number; }
+interface Actor { key: string; view: FighterView | null; spot: Spot; t: number; drop: number; demo?: Demo | null; }
+
+/** The living background of the menus: a stage from the game with fighters standing in it. */
+export class Lobby {
+  readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80); private stage: Stage | null = null; private stageId = -1; private actors = new Map<string, Actor>(); private time = 0;
+  private pos = new THREE.Vector3(0, 1.2, 5); private look = new THREE.Vector3(0, 1, 0); private goalP = new THREE.Vector3(0, 1.2, 5); private goalL = new THREE.Vector3(0, 1, 0); private shiftX = 0; private goalShift = 0; dark = 0; private darkNow = 0;
+  constructor(private r: THREE.WebGLRenderer) {}
+
+  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const s = await loadStage(i); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; this.scene.add(s.group); }
+  /** camera: where it stands, what it looks at, and how far the picture is pushed sideways (-0.5..0.5 of the screen) to leave room for a panel */
+  aim(p: [number, number, number], l: [number, number, number], shift = 0, cut = false) { this.goalP.set(...p); this.goalL.set(...l); this.goalShift = shift; if (cut) { this.pos.copy(this.goalP); this.look.copy(this.goalL); this.shiftX = shift; } }
+  /** who stands where; leaves everybody alone who did not change */
+  cast(spots: Record<string, Spot | null>) {
+    for (const k of [...this.actors.keys()]) if (!spots[k]) this.remove(k);
+    for (const [k, sp] of Object.entries(spots)) { if (!sp) continue; const key = sp.c + JSON.stringify(sp.look), a = this.actors.get(k); if (a && a.key === key) { a.spot = sp; continue; } void this.enter(k, key, sp); }
+  }
+  private remove(k: string) { const a = this.actors.get(k); if (!a) return; a.view?.group.removeFromParent(); a.view?.shadow.removeFromParent(); this.actors.delete(k); }
+  private async enter(k: string, key: string, spot: Spot) {
+    const old = this.actors.get(k); const a: Actor = { key, view: old?.view ?? null, spot, t: 0, drop: 0 }; this.actors.set(k, a); const l = spot.look;
+    const [as, tx] = await Promise.all([loadFighterAsset(l.model ?? ROSTER[spot.c].id), l.tex ? loadTexture(l.tex) : undefined]); if (this.actors.get(k) !== a) return;
+    old?.view?.group.removeFromParent(); old?.view?.shadow.removeFromParent(); const v = new FighterView(as, spot.c, tx, l.hand); if (l.gold) v.model.gild(); a.view = v; a.t = 0; a.drop = 1; this.scene.add(v.group, v.shadow);
+  }
+  /** make a fighter show off again */
+  cheer(k: string) { const a = this.actors.get(k); if (a) a.t = 0; }
+  /** plays one move the way it looks in a fight, by running the real fight engine for a moment */
+  demo(k: string, move: number) {
+    const a = this.actors.get(k); if (!a?.view) return; const cfg = { chars: [a.spot.c, -1, a.spot.c ? 0 : 1, -1], owner: [0, 0, 2, 2], ai: [0, 0, 0, 0], rounds: 1, time: 0, rule: 'one' as const, stage: 0, seed: 7, training: true }; const cur = createMatch(cfg), prev = createMatch(cfg);
+    for (const s of [cur, prev]) { s.ph = Ph.Fight; s.fs[0].x = Math.round(a.spot.x * M); s.fs[2].x = Math.round((a.spot.x + 3.6) * M); s.fs[0].st = s.fs[2].st = St.Idle; s.fs[0].meter = 1000; } a.demo = { cur, prev, acc: 0, left: 0, wait: 8, move };
+  }
+  onDemo: ((evs: GameEvent[], s: Match) => void) | null = null;
+  private runDemo(a: Actor, dt: number) {
+    const d = a.demo!, v = a.view!; d.acc = Math.min(d.acc + dt, 0.1); while (d.acc >= 1 / 60) {
+      d.acc -= 1 / 60; copyMatch(d.prev, d.cur); const f = d.cur.fs[0]; if (d.wait > 0 && --d.wait === 0) { const m = ROSTER[a.spot.c].moves[d.move]; if (m.air) { f.y = 9000; f.vy = 520; f.st = St.Air; } if (m.cmd.startsWith('g')) f.st = St.Down; startMove(d.cur, f, d.move); d.cur.freeze = 0; d.left = Math.min(130, m.total + 26); }
+      step(d.cur, [0, 0, 0, 0]); if (d.cur.ev.length) this.onDemo?.(d.cur.ev, d.cur); if (d.left > 0 && --d.left === 0) { a.demo = null; a.t = 2; return; }
+    } v.update(d.cur, d.cur.fs[0], d.prev.fs[0], d.cur.fs[2], d.acc * 60, dt);
+  }
+  clear() { for (const k of [...this.actors.keys()]) this.remove(k); }
+  close() { this.clear(); this.stage?.dispose(); this.stage = null; this.stageId = -1; }
+
+  frame(dt: number) {
+    this.time += dt; light.uTime.value = this.time; light.uRimPow.value = 1; const cv = this.r.domElement, w = cv.clientWidth || 2, h = cv.clientHeight || 2; this.r.getDrawingBufferSize(light.uRes.value);
+    const k = 1 - Math.exp(-6 * dt); this.pos.lerp(this.goalP, k); this.look.lerp(this.goalL, k); this.shiftX += (this.goalShift - this.shiftX) * k; const sway = Math.sin(this.time * 0.35) * 0.05;
+    this.camera.aspect = w / h; this.camera.setViewOffset(w, h, this.shiftX * w, 0, w, h); this.camera.position.set(this.pos.x + sway, this.pos.y + Math.sin(this.time * 0.27) * 0.02, this.pos.z); this.camera.lookAt(this.look); this.camera.updateProjectionMatrix();
+    for (const a of this.actors.values()) {
+      const v = a.view, s = a.spot; if (!v) continue; if (a.demo) { this.runDemo(a, dt); continue; } v.group.visible = true; a.t += dt; a.drop = Math.max(0, a.drop - dt * 4.5); const L = v.look; let p: PosePart = {}; if (s.pose !== 'stance') p = a.t < 1.5 ? L.intro[1] ?? L.intro[0] : s.pose === 'win' ? L.win[0] : L.intro[0];
+      v.group.position.set(s.x, a.drop * a.drop * 0.5, s.z ?? 0); v.group.rotation.y = 0; v.show(p, s.face, dt); if (a.drop === 0 && a.t < 0.6) { /* landed */ }
+    }
+    if (this.stage) { this.darkNow += (this.dark - this.darkNow) * Math.min(1, dt * 6); this.stage.setDark(this.darkNow, 1); this.stage.excite *= 0.95; this.stage.update(this.time, dt, this.time * 1.8); } this.r.render(this.scene, this.camera);
+  }
+}

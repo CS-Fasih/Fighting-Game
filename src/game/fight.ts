@@ -1,0 +1,53 @@
+import { audio } from '../audio/audio';
+import { FightSounds, SONG } from '../audio/fightSounds';
+import type { Look3D } from '../render/gameView';
+import { canTag, hashMatch } from '../sim/engine';
+import { act, mate } from '../sim/kit';
+import { ROSTER } from '../sim/roster';
+import { MAX_METER, Ph, type GameEvent, type MatchCfg } from '../sim/types';
+import type { Online } from '../net/online';
+import type { RollbackSession } from '../net/rollback';
+import type { App } from '../app';
+import { LocalSession, type Session } from './session';
+
+/** what the player did in a fight; feeds pay, daily tasks and the shift report */
+export interface Tally { won: boolean; draw: boolean; rounds: [number, number]; combo: number; damage: number; counters: number; finishers: number; perfects: number; powers: number; throws: number; walls: number; swaps: number; frames: number; }
+export interface FightOpts {
+  cfg: MatchCfg; looks: Look3D[]; names: (string | null)[]; kind: 'arcade' | 'versus' | 'local' | 'training' | 'lesson' | 'online' | 'show';
+  /** the side of the person holding this phone */
+  team: 0 | 1; online?: Online; session?: RollbackSession; song?: boolean;
+  /** extra buttons for a player place each frame, e.g. the practice dummy */
+  extra?: (place: number, bits: number) => number; onFrame?: (f: Fight, evs: GameEvent[], dt: number) => void; onEnd: (t: Tally, f: Fight) => void;
+}
+
+export class Fight {
+  readonly session: Session; readonly tally: Tally = { won: false, draw: false, rounds: [0, 0], combo: 0, damage: 0, counters: 0, finishers: 0, perfects: 0, powers: 0, throws: 0, walls: 0, swaps: 0, frames: 0 };
+  done = false; private endT = 0; private sounds: FightSounds; private lastFrame = -1; walkover = -1;
+  constructor(readonly app: App, readonly o: FightOpts) { this.session = o.session ?? new LocalSession(o.cfg); this.sounds = new FightSounds(o.kind === 'training' || o.kind === 'lesson'); if (o.song !== false) audio.music(SONG[o.cfg.stage] ?? 'fightA'); }
+  get cur() { return this.session.cur; }
+  /** online fights carry on behind the pause menu */
+  get canPause() { return !this.o.online; }
+
+  tick(dt: number) {
+    const { app, o } = this, s = this.session; const two = o.kind === 'local';
+    const evs = s.tick(dt, () => { const a = app.input.read(0); if (o.online) return [app.locked ? 0 : a, 0, 0, 0]; const b = two ? app.input.read(1) : 0; const b4 = [0, 0, 0, 0]; b4[o.team * 2] = app.locked ? 0 : a; if (two) b4[(1 - o.team) * 2] = app.locked ? 0 : b; if (o.extra) for (let i = 0; i < 4; i++) b4[i] = o.extra(i, b4[i]); return b4; });
+    const m = s.cur; if (evs.length) { app.view.events(evs, m); app.hud.events(evs, m, (x, y) => app.view.project(x, y)); this.sounds.events(evs, m); this.count(evs); }
+    app.view.frame(m, s.prev, s.alpha, dt, s.corrected); s.corrected = false; const on = o.online, r = o.session;
+    app.hud.update(m, dt, on && r ? { ping: Math.round(r.stats.ping || on.ping), wait: on.silence() > 0.9 ? 'WAITING FOR THE OTHER SIDE' : '' } : null);
+    const f = act(m, o.team), p = mate(m, f); app.pad.state(f.meter >= MAX_METER, p.c >= 0 && p.hp > 0, p.c >= 0 && canTag(m, f)); o.onFrame?.(this, evs, dt); if (this.done) return;
+    if (on && r) { const w = on.forfeit(); if (w >= 0) { this.walkover = w; this.finish(w); return; } if (m.ph === Ph.Over && r.confirmed >= r.frame - 1) on.report(m.winner, hashMatch(m)); }
+    if (m.ph === Ph.Over) { this.endT += dt; if (this.endT > 0.5) this.finish(m.winner); }
+  }
+  private finish(w: number) { this.done = true; const t = this.tally, m = this.cur, me = this.o.team; t.won = w === me; t.draw = w === 2 || w < 0; t.rounds = me ? [m.w1, m.w0] : [m.w0, m.w1]; t.frames = m.f; this.o.onEnd(t, this); }
+
+  private count(evs: GameEvent[]) {
+    const m = this.cur, me = this.o.team, t = this.tally; if (m.f <= this.lastFrame) return; this.lastFrame = m.f; const foe = act(m, 1 - me); if (foe.combo > t.combo) t.combo = foe.combo; if (foe.cdmg > t.damage) t.damage = foe.cdmg;
+    for (const e of evs) {
+      const f = m.fs[e.w], mine = f?.team === me; switch (e.t) {
+        case 'counter': if (!mine) t.counters++; if (!mine && this.power()) t.powers++; break; case 'hit': if (!mine && this.power()) t.powers++; break; case 'cine': if (mine) t.finishers++; break; case 'win': if (e.w === me && e.a) t.perfects++; break;
+        case 'slam': if (!mine) t.throws++; break; case 'wall': if (!mine) t.walls++; break; case 'tag': if (mine) t.swaps++; break;
+      }
+    }
+  }
+  private power() { const a = act(this.cur, this.o.team), mv = ROSTER[a.c].moves[a.mv]; return !!mv && mv.cmd.includes('S') && !mv.super; }
+}
