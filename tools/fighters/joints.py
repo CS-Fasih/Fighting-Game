@@ -19,7 +19,7 @@ def front(v, f, n, a, H=1024):
     sh = np.clip(O[..., :3] @ np.array([-.3, -.8, .5]), 0, 1) * .6 + .5; im = np.where((T >= 0)[..., None], O[..., 3:] * sh[..., None], .8); return (np.clip(im, 0, 1) * 255).astype(np.uint8), np.where(T >= 0, Z, np.nan), np.where(T2 >= 0, -Z2, np.nan), lambda p: np.array([(p[0] - W / 2) / k + c[0], (H / 2 - p[1]) / k + c[2]]), lambda x, z: ((x - c[0]) * k + W / 2, H / 2 - (z - c[2]) * k)
 KP = ["nose", "eyeL", "eyeR", "earL", "earR", "shL", "shR", "elL", "elR", "wrL", "wrR", "hipL", "hipR", "knL", "knR", "anL", "anR"]
 def find(d):
-    z = np.load(d + "/hi.npz"); v, f, n, a = z["v"], z["f"], z["n"], z["a"]; im, zn, zf, inv, fwd = front(v, f, n, a); k, s = detect(im); J = {}
+    z = np.load(d + "/hi.npz"); v, f, n, a = z["v"], z["f"], z["n"], z["a"]; im, zn, zf, inv, fwd = front(v, f, n, a); k, s = detect(im); J = {}; from scipy import ndimage as ndi; ix = ndi.distance_transform_edt(np.isnan(zn) | np.isnan(zf), return_distances=False, return_indices=True); zn, zf = zn[ix[0], ix[1]], zf[ix[0], ix[1]]      # beside the outline: take the nearest part of the body
     for nme, p, c in zip(KP, k, s):
         x, zz = inv(p); u, w = int(round(p[0])), int(round(p[1])); u, w = np.clip(u, 0, im.shape[1] - 1), np.clip(w, 0, im.shape[0] - 1); r = 4
         near, far = np.nanmedian(zn[w - r:w + r + 1, u - r:u + r + 1]), np.nanmedian(zf[w - r:w + r + 1, u - r:u + r + 1]); J[nme] = [float(x), float((near + far) / 2), float(zz), float(c), float(near), float(far)]

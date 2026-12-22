@@ -41,6 +41,38 @@ def match(a1, a2, on, steps=((46, 26), (30, 16), (18, 9), (10, 6)), bg=128):
         to = np.stack([mx, my], -1) + tot; wp = cv2.remap(a2.astype(np.float32), to[..., 0], to[..., 1], cv2.INTER_LINEAR, borderValue=(bg, bg, bg)); G2 = cv2.GaussianBlur(g(wp), (0, 0), 1.); fw = f1.calc(G1, G2, None); bw = f1.calc(G2, G1, None); back = cv2.remap(bw, mx + fw[..., 0], my + fw[..., 1], cv2.INTER_LINEAR); err = np.linalg.norm(fw + back, axis=-1); n_ = np.linalg.norm(fw, axis=-1)
         w = np.minimum(e1, 60) * np.exp(-(err / 1.6) ** 2) * (n_ < lim) * np.minimum(edge(G2), 60) / 60; sw = cv2.GaussianBlur(w.astype(np.float32), (0, 0), rad) + 1e-3; tot += np.stack([cv2.GaussianBlur((w * fw[..., j]).astype(np.float32), (0, 0), rad) / sw for j in range(2)], -1)
     return tot
+def mend(v, f, a, view, drawing, below, log=print, save=None):
+    """dents and tears of the sculpt: spots where the drawing shows something quite different although everything around them fits. The surface is drawn smooth there and gets the colour of the drawing.  below: only under this height (the head is replaced anyway)"""
+    im, Z, on, (k, c, W, H) = view; D = np.asarray(drawing).astype(np.float32); al = D[..., 3] > 200; ys, xs = np.nonzero(al); yy, xx = np.nonzero(on); s = (ys.max() - ys.min()) / (yy.max() - yy.min()); ox, oy = (xs.min() + xs.max()) / 2 - s * (xx.min() + xx.max()) / 2, ys.min() - s * yy.min()
+    mx, my = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32)); bx, by = (mx * s + ox).astype(np.float32), (my * s + oy).astype(np.float32); A = cv2.remap(D[..., :3] * (D[..., 3:] / 255), bx, by, cv2.INTER_AREA, borderValue=0); Am = cv2.remap((D[..., 3] / 255).astype(np.float32), bx, by, cv2.INTER_LINEAR, borderValue=0)
+    fl = match(np.where(on[..., None], im, 128), np.where(Am[..., None] > .5, A, 128), on); tx, ty = mx + fl[..., 0], my + fl[..., 1]; pic = cv2.remap(A.astype(np.float32), tx, ty, cv2.INTER_LINEAR); pa = cv2.remap(Am, tx, ty, cv2.INTER_LINEAR); bl = lambda x, r: cv2.GaussianBlur(x.astype(np.float32), (0, 0), r); use = on & (pa > .9) & (ndi.distance_transform_edt(on & (pa > .9)) > 3); im = np.where(on[..., None], palette(lab(im[use]), lab(pic[use]))(im.reshape(-1, 3)).reshape(H, W, 3), 0); L1, L2 = lab(bl(im, 1.8)).reshape(H, W, 3) * [.55, 1, 1], lab(bl(pic, 1.8)).reshape(H, W, 3) * [.55, 1, 1]
+    # a stripe or a button that only sits a few millimetres beside its place is no dent: look for the same colour close by
+    dif = np.full((H, W), 99., np.float32); R_ = range(-12, 13, 4); apart = lambda p_, q_: np.maximum(np.linalg.norm(p_[..., 1:] - q_[..., 1:], axis=-1), np.abs(p_[..., 0] - q_[..., 0]) - 16); here = apart(L1, L2)      # shade alone does not count
+    for dy in R_:
+        for dx in R_:
+            if dx * dx + dy * dy <= 150: dif = np.minimum(dif, apart(L1, np.roll(L2, (dy, dx), (0, 1))))
+    zz = c[2] + (H / 2 - my) / k; cand = on & (pa > .95) & (dif > 14) & (zz < below) & (ndi.distance_transform_edt(on) > 4); cand = ndi.binary_opening(cand, iterations=2); lb, n = ndi.label(ndi.binary_dilation(cand, iterations=2) & on); mask = np.zeros((H, W), bool); full = on.sum(); ok = on & (dif < 12); num = 0
+    for i, sl in enumerate(ndi.find_objects(lb)):
+        y0, y1, x0, x1 = max(0, sl[0].start - 18), sl[0].stop + 18, max(0, sl[1].start - 18), sl[1].stop + 18; m = lb[y0:y1, x0:x1] == i + 1; ar = m.sum()
+        if ar < 40 or ar > .03 * full: continue
+        ring = ndi.binary_dilation(m, iterations=8) & ~ndi.binary_dilation(m, iterations=3)
+        rz = ndi.binary_dilation(m, iterations=16) & ~ndi.binary_dilation(m, iterations=9) & on[y0:y1, x0:x1]; qy, qx = np.nonzero(rz)
+        if len(qy) < 30: continue
+        qz = np.nan_to_num(Z)[y0:y1, x0:x1][rz]; gx_, gy_ = (qx - qx.mean()) / 20., (qy - qy.mean()) / 20.; Aq = np.stack([np.ones(len(qx)), gx_, gy_, gx_ ** 2, gy_ ** 2, gx_ * gy_], 1); rs = qz - Aq @ np.linalg.lstsq(Aq, qz, rcond=None)[0]
+        if np.percentile(np.abs(rs), 80) > .009: continue                                    # across a gap, like arm and body: leave it alone
+        if ok[y0:y1, x0:x1][ring].mean() > .72 and on[y0:y1, x0:x1][ring].mean() > .97: seed = np.zeros((H, W), bool); seed[y0:y1, x0:x1] = m; mask |= seed | ndi.binary_propagation(seed, mask=(here > 12) & on & ndi.binary_dilation(seed, iterations=16)); num += 1
+    if save is not None: cv2.imwrite(save, np.concatenate([np.where(on[..., None], im, 128), np.where(on[..., None], pic, 128), np.where(mask[..., None], [255, 0, 0], np.where(on[..., None], np.clip(dif, 0, 60)[..., None] * 4 * np.ones(3), 0))], 1)[..., ::-1].astype(np.uint8))
+    if not num: log("no dents to mend"); return v, a
+    mask = ndi.binary_dilation(mask, iterations=12) & on; px, py = (v[:, 0] - c[0]) * k + W / 2 - .5, H / 2 - (v[:, 2] - c[2]) * k - .5; Zn = np.where(on, np.nan_to_num(Z), np.nan)
+    # the front surface inside the spot, carried on smoothly from its surroundings
+    from scipy.sparse import coo_matrix, diags, identity; from scipy.sparse.linalg import spsolve
+    zone = ndi.binary_dilation(mask, iterations=3) & on; ii = np.full((H, W), -1); yy_, xx_ = np.nonzero(zone); ii[yy_, xx_] = np.arange(len(yy_)); e = []
+    for dy, dx in ((0, 1), (1, 0)): j = ii[np.minimum(yy_ + dy, H - 1), np.minimum(xx_ + dx, W - 1)]; q = (j >= 0) & (j != np.arange(len(yy_))); e.append(np.stack([np.nonzero(q)[0], j[q]], 1))
+    e = np.concatenate(e); G = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(yy_), len(yy_))).tocsr(); G = G + G.T; Lm = diags(np.asarray(G.sum(1)).ravel()) - G; B = (Lm.T @ Lm + .02 * Lm).tocsr(); fr, bd = np.nonzero(mask[yy_, xx_])[0], np.nonzero(~mask[yy_, xx_])[0]; zv = Zn[yy_, xx_]; x = spsolve(B[fr][:, fr].tocsc(), -(B[fr][:, bd] @ zv[bd])); Zs = np.where(on, np.nan_to_num(Z), 0.).astype(np.float32); Zs[yy_[fr], xx_[fr]] = x
+    zf = ndi.map_coordinates(Zs, [py, px], order=1, mode='nearest'); iy, ix = np.clip(py.round().astype(int), 0, H - 1), np.clip(px.round().astype(int), 0, W - 1); inn = mask[iy, ix] & (v[:, 1] - zf < .05) & (v[:, 1] - zf > -.03); soft = np.clip(ndi.distance_transform_edt(mask)[iy, ix] / 5, 0, 1); v = v.copy(); v[inn, 1] = v[inn, 1] * (1 - soft[inn]) + zf[inn] * soft[inn]
+    a = a.copy(); a[inn, :3] = pic[iy[inn], ix[inn]]; q = np.nonzero(ndi.binary_dilation(mask, iterations=4)[iy, ix] & ~inn & (np.abs(v[:, 1] - zf) < .02))[0]
+    if len(q): j = cKDTree(v[q]).query(v[inn])[1]; a[inn, 3:] = a[q[j], 3:]
+    log(f"{num} dents mended, {int(inn.sum())} points"); return v.astype(np.float32), a
 def project(C, hit, q, qn, view, drawing, log=print, save=None):
     """C: texture (first three channels colour); q, qn: place and normal of every filled dot in sculpt space (z up, front -y); drawing: RGBA cut-out the sculpt was made from"""
     im, Z, on, (k, c, W, H) = view; D = np.asarray(drawing).astype(np.float32); al = D[..., 3] > 200; ys, xs = np.nonzero(al); yy, xx = np.nonzero(on); s = (ys.max() - ys.min()) / (yy.max() - yy.min()); ox, oy = (xs.min() + xs.max()) / 2 - s * (xx.min() + xx.max()) / 2, ys.min() - s * yy.min()

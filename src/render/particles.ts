@@ -88,6 +88,7 @@ export class Particles {
 const C = new THREE.Color();
 
 /** glowing ribbon behind a fist, boot or tool */
+const T_A = new THREE.Vector3(), T_B = new THREE.Vector3(), T_C = new THREE.Vector3();
 export class Trail {
   readonly mesh: THREE.Mesh; private a: THREE.Vector3[] = []; private b: THREE.Vector3[] = []; private al: number[] = []; private pos: THREE.BufferAttribute; private alpha: THREE.BufferAttribute; private L = 16;
   constructor(color: THREE.ColorRepresentation) {
@@ -98,7 +99,9 @@ export class Trail {
   }
   push(tip: THREE.Vector3, mid: THREE.Vector3, on: boolean, dt: number) {
     const last = this.a[0]; if (on && this.al[0] <= 0) for (let i = 0; i < this.L; i++) { this.a[i].copy(tip); this.b[i].copy(mid); this.al[i] = 0; }
-    if (on || this.al.some((v) => v > 0)) { if (last.distanceToSquared(tip) > 4) for (let i = 0; i < this.L; i++) this.al[i] = 0; const x = this.a.pop()!, y = this.b.pop()!; this.al.pop(); this.a.unshift(x.copy(tip)); this.b.unshift(y.copy(mid)); this.al.unshift(on ? 1 : 0); }
+    // a swing draws a wide ribbon; a straight thrust moves along the arm itself and gets only a hint of one
+    const mv = T_A.subVectors(tip, last), arm = T_B.subVectors(tip, mid), len = mv.length() * arm.length(), swing = len > 1e-6 ? Math.min(1, Math.sqrt(T_C.crossVectors(mv, arm).lengthSq()) / len) : 0, power = Math.max(0.12, Math.min(1, (swing - 0.25) / 0.45));
+    if (on || this.al.some((v) => v > 0)) { if (last.distanceToSquared(tip) > 4) for (let i = 0; i < this.L; i++) this.al[i] = 0; const x = this.a.pop()!, y = this.b.pop()!; this.al.pop(); this.a.unshift(x.copy(tip)); this.b.unshift(y.copy(mid)); this.al.unshift(on ? power : 0); }
     for (let i = 0; i < this.L; i++) { this.al[i] = Math.max(0, this.al[i] - dt * 5.5); const f = 1 - i / this.L, w = this.al[i] * f; this.pos.setXYZ(i * 2, this.a[i].x, this.a[i].y, this.a[i].z); const k = 0.45 + 0.4 * (1 - f); this.pos.setXYZ(i * 2 + 1, this.b[i].x + (this.a[i].x - this.b[i].x) * k, this.b[i].y + (this.a[i].y - this.b[i].y) * k, this.b[i].z + (this.a[i].z - this.b[i].z) * k); this.alpha.setXY(i * 2, w, 1); this.alpha.setXY(i * 2 + 1, w, 0); }
     this.pos.needsUpdate = this.alpha.needsUpdate = true; this.mesh.visible = this.al.some((v) => v > 0.02);
   }
