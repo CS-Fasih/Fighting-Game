@@ -122,5 +122,115 @@
  },
  "curfew": {
   "height": 2.0
+ },
+ "joule_off": {
+  "height": 1.72,
+  "cfg": {
+   "depth": {
+    "head": 1.0,
+    "headFront": 0.86,
+    "headBack": 1.0
+   }
+  }
+ },
+ "broth_off": {
+  "height": 1.9,
+  "cfg": {
+   "depth": {
+    "spine": 1.0,
+    "chest": 0.86,
+    "hips": 0.92
+   },
+   "posture": {
+    "belly": 0.2,
+    "chest": 0.05
+   }
+  }
+ },
+ "terminus_off": {
+  "height": 1.98,
+  "cfg": {
+   "depth": {
+    "spine": 0.84,
+    "chest": 0.8,
+    "hips": 0.9
+   },
+   "posture": {
+    "chest": 0.14
+   }
+  }
+ },
+ "stat_off": {
+  "height": 1.82
+ },
+ "suds_off": {
+  "height": 1.68
+ },
+ "velvet_off": {
+  "height": 2.04,
+  "cfg": {
+   "depth": {
+    "chest": 0.74
+   }
+  }
+ },
+ "sameday_off": {
+  "height": 1.62,
+  "cfg": {
+   "depth": {
+    "head": 0.9,
+    "headFront": 0.72,
+    "headBack": 0.95
+   }
+  }
+ },
+ "lullaby_off": {
+  "height": 1.56,
+  "cfg": {
+   "depth": {
+    "head": 1.0,
+    "headFront": 0.86,
+    "headBack": 1.0
+   }
+  }
+ },
+ "brine_off": {
+  "height": 1.74,
+  "cfg": {
+   "depth": {
+    "spine": 0.92,
+    "chest": 0.86,
+    "hips": 0.9
+   },
+   "posture": {
+    "belly": 0.12
+   }
+  }
+ },
+ "latch_off": {
+  "height": 1.9
+ },
+ "bramble_off": {
+  "height": 1.9,
+  "cfg": {
+   "depth": {
+    "head": 0.9,
+    "headFront": 0.72,
+    "headBack": 0.95
+   }
+  }
+ },
+ "dirtnap_off": {
+  "height": 1.7,
+  "cfg": {
+   "depth": {
+    "head": 1.0,
+    "headFront": 0.86,
+    "headBack": 1.0
+   }
+  }
+ },
+ "curfew_off": {
+  "height": 2.0
  }
 }
