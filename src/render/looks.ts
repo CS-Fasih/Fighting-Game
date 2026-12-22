@@ -11,7 +11,8 @@ export interface Look {
   /** tool held all the time (both hands) or only during certain moves */
   tool?: string; tools?: Record<string, string>;
   intro: PosePart[]; win: PosePart[];
-  hand?: number;
+  /** recorded loop whose small movements bring the stance to life; recorded celebration after a win */
+  idle?: string; winMotion?: string;
   trail: number;
 }
 

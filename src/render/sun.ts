@@ -1,0 +1,23 @@
+import * as THREE from 'three';
+import type { Quality } from './gameView';
+import { light } from './shade';
+import type { Stage } from './stage';
+
+/** The lamps that light the fighters: a key lamp with shadows, sky and floor light, and reflections of the place they stand in. */
+export class Sun {
+  readonly group = new THREE.Group(); private key = new THREE.DirectionalLight(0xffffff, 3); private sky = new THREE.HemisphereLight(0xffffff, 0x444444, 1); private env: THREE.WebGLRenderTarget | null = null; private base = { key: 3, sky: 1, env: 0.7 };
+  constructor() { const k = this.key; k.castShadow = true; k.shadow.mapSize.set(2048, 2048); const c = k.shadow.camera; c.left = -4.6; c.right = 4.6; c.top = 3.6; c.bottom = -2.4; c.near = 1; c.far = 16; k.shadow.bias = -0.0006; k.shadow.normalBias = 0.022; k.shadow.radius = 3; this.group.add(k, k.target, this.sky); }
+  quality(q: Quality) { this.key.castShadow = q !== 'low'; const n = q === 'high' ? 2048 : 1024; if (this.key.shadow.mapSize.x !== n) { this.key.shadow.mapSize.set(n, n); this.key.shadow.map?.dispose(); this.key.shadow.map = null; } }
+  setup(st: Stage, r: THREE.WebGLRenderer, scene: THREE.Scene) {
+    const d = st.def.light; light.uKey.value.set(...d.dir).normalize(); light.uRimL.value.set(d.rimL); light.uRimR.value.set(d.rimR); this.key.color.set(d.key); this.base = { key: d.keyPow, sky: d.skyPow, env: d.env ?? 0.7 }; this.sky.color.set(d.sky); this.sky.groundColor.set(d.ground);
+    this.env?.dispose(); const p = new THREE.PMREMGenerator(r); this.env = p.fromScene(room(d), 0.05, 0.1, 30); scene.environment = this.env.texture; scene.environmentIntensity = this.base.env; p.dispose(); this.follow(0, 0, st);
+  }
+  follow(x: number, dark: number, st: Stage) { const k = this.key, d = light.uKey.value; k.target.position.set(x, 0.9, 0); k.position.set(x + d.x * 8, 0.9 + d.y * 8, d.z * 8); k.target.updateMatrixWorld(); const f = 1 + st.flashNow * 1.4; k.intensity = this.base.key * (1 - dark * 0.15) * f; this.sky.intensity = this.base.sky * (1 - dark * 0.55) * f; }
+  dispose() { this.env?.dispose(); this.env = null; }
+}
+/** a rough copy of the surroundings for reflections: sky colour, floor colour and a few glowing panels */
+function room(d: Stage['def']['light']): THREE.Scene {
+  const s = new THREE.Scene(), sky = new THREE.Color(d.sky), gr = new THREE.Color(d.ground); const g = new THREE.SphereGeometry(12, 24, 16), c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length / 3; i++) { const y = g.attributes.position.getY(i) / 12, t = THREE.MathUtils.smoothstep(y, -0.25, 0.5); c[i * 3] = gr.r + (sky.r - gr.r) * t; c[i * 3 + 1] = gr.g + (sky.g - gr.g) * t; c[i * 3 + 2] = gr.b + (sky.b - gr.b) * t; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const panel = (col: number, x: number, y: number, z: number, w: number, h: number, k: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  panel(d.key, d.dir[0] * 9, d.dir[1] * 9, d.dir[2] * 9, 4, 4, 9); panel(d.rimL, -8, 2.5, -4, 2.4, 6, 4); panel(d.rimR, 8, 2.5, -4, 2.4, 6, 4); panel(d.key, 0, 4, 9, 7, 1.4, 1.6); return s;
+}

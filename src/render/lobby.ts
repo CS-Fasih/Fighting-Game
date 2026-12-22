@@ -4,10 +4,13 @@ import { ROSTER } from '../sim/roster';
 import { M, Ph, St, type GameEvent, type Match } from '../sim/types';
 import { FighterView } from './fighterView';
 import type { Look3D } from './gameView';
-import { loadFighterAsset, loadTexture } from './model';
+import { loadModel, loadTint } from './actor';
+import { loadMotions } from './motion';
+import { modelId } from './models';
+import { Sun } from './sun';
 import type { PosePart } from './pose';
 import { loadStage, type Stage } from './stage';
-import { light } from './toon';
+import { light } from './shade';
 
 export interface Spot { c: number; look: Look3D; x: number; z?: number; face: 1 | -1; pose?: 'intro' | 'win' | 'stance'; }
 interface Demo { cur: Match; prev: Match; acc: number; left: number; wait: number; move: number; }
@@ -17,9 +20,10 @@ interface Actor { key: string; view: FighterView | null; spot: Spot; t: number; 
 export class Lobby {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80); private stage: Stage | null = null; private stageId = -1; private actors = new Map<string, Actor>(); private time = 0;
   private pos = new THREE.Vector3(0, 1.2, 5); private look = new THREE.Vector3(0, 1, 0); private goalP = new THREE.Vector3(0, 1.2, 5); private goalL = new THREE.Vector3(0, 1, 0); private shiftX = 0; private goalShift = 0; dark = 0; private darkNow = 0;
-  constructor(private r: THREE.WebGLRenderer) {}
+  private sun = new Sun();
+  constructor(private r: THREE.WebGLRenderer) { this.scene.add(this.sun.group); }
 
-  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const s = await loadStage(i); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; this.scene.add(s.group); }
+  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const s = await loadStage(i); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); }
   /** camera: where it stands, what it looks at, and how far the picture is pushed sideways (-0.5..0.5 of the screen) to leave room for a panel */
   aim(p: [number, number, number], l: [number, number, number], shift = 0, cut = false) { this.goalP.set(...p); this.goalL.set(...l); this.goalShift = shift; if (cut) { this.pos.copy(this.goalP); this.look.copy(this.goalL); this.shiftX = shift; } }
   /** who stands where; leaves everybody alone who did not change */
@@ -27,11 +31,11 @@ export class Lobby {
     for (const k of [...this.actors.keys()]) if (!spots[k]) this.remove(k);
     for (const [k, sp] of Object.entries(spots)) { if (!sp) continue; const key = sp.c + JSON.stringify(sp.look), a = this.actors.get(k); if (a && a.key === key) { a.spot = sp; continue; } void this.enter(k, key, sp); }
   }
-  private remove(k: string) { const a = this.actors.get(k); if (!a) return; a.view?.group.removeFromParent(); a.view?.shadow.removeFromParent(); this.actors.delete(k); }
+  private remove(k: string) { const a = this.actors.get(k); if (!a) return; a.view?.dispose(); this.actors.delete(k); }
   private async enter(k: string, key: string, spot: Spot) {
     const old = this.actors.get(k); const a: Actor = { key, view: old?.view ?? null, spot, t: 0, drop: 0 }; this.actors.set(k, a); const l = spot.look;
-    const [as, tx] = await Promise.all([loadFighterAsset(l.model ?? ROSTER[spot.c].id), l.tex ? loadTexture(l.tex) : undefined]); if (this.actors.get(k) !== a) return;
-    old?.view?.group.removeFromParent(); old?.view?.shadow.removeFromParent(); const v = new FighterView(as, spot.c, tx, l.hand); if (l.gold) v.model.gild(); a.view = v; a.t = 0; a.drop = 1; this.scene.add(v.group, v.shadow);
+    const id = modelId(l.model ?? ROSTER[spot.c].id), [as, tx] = await Promise.all([loadModel(id), l.tint ? loadTint(id, l.tint) : undefined, loadMotions()]); if (this.actors.get(k) !== a) return;
+    old?.view?.dispose(); const v = new FighterView(as, spot.c, tx); if (l.gold) v.model.gild(); a.view = v; a.t = 0; a.drop = 1; this.scene.add(v.group, v.shadow);
   }
   /** make a fighter show off again */
   cheer(k: string) { const a = this.actors.get(k); if (a) a.t = 0; }
@@ -58,6 +62,6 @@ export class Lobby {
       const v = a.view, s = a.spot; if (!v) continue; if (a.demo) { this.runDemo(a, dt); continue; } v.group.visible = true; a.t += dt; a.drop = Math.max(0, a.drop - dt * 4.5); const L = v.look; let p: PosePart = {}; if (s.pose !== 'stance') p = a.t < 1.5 ? L.intro[1] ?? L.intro[0] : s.pose === 'win' ? L.win[0] : L.intro[0];
       v.group.position.set(s.x, a.drop * a.drop * 0.5, s.z ?? 0); v.group.rotation.y = 0; v.show(p, s.face, dt); if (a.drop === 0 && a.t < 0.6) { /* landed */ }
     }
-    if (this.stage) { this.darkNow += (this.dark - this.darkNow) * Math.min(1, dt * 6); this.stage.setDark(this.darkNow, 1); this.stage.excite *= 0.95; this.stage.update(this.time, dt, this.time * 1.8); } this.r.render(this.scene, this.camera);
+    if (this.stage) { this.darkNow += (this.dark - this.darkNow) * Math.min(1, dt * 6); this.stage.setDark(this.darkNow, 1); this.stage.excite *= 0.95; this.stage.update(this.time, dt, this.time * 1.8); this.sun.follow(this.look.x, this.darkNow, this.stage); } this.r.render(this.scene, this.camera);
   }
 }

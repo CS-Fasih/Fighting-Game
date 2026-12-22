@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ink, toon } from './toon';
+import { ink, paint as lit } from './shade';
 
 // Work tools, modelled in code. Long tools point along +y, with the grip at the origin.
 
@@ -17,10 +17,10 @@ const cyl = (r1: number, r2: number, h: number, y: number, seg = 12) => new THRE
 const box = (x: number, y: number, z: number, px = 0, py = 0, pz = 0) => new THREE.BoxGeometry(x, y, z).translate(px, py, pz);
 const ball = (r: number, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 18, 12).scale(sx, sy, sz).translate(x, y, z);
 
-export function propMesh(parts: Part[], line = 2.2): THREE.Group {
+export function propMesh(parts: Part[], line = 1.5): THREE.Group {
   const g = paint(parts), grp = new THREE.Group();
-  const m = new THREE.Mesh(g, toon({ vertexColors: true })), l = new THREE.Mesh(g, ink(line));
-  m.frustumCulled = l.frustumCulled = false; grp.add(m, l); return grp;
+  const m = new THREE.Mesh(g, lit({ vertexColors: true, rough: 0.55 })), l = new THREE.Mesh(g, ink(line));
+  m.frustumCulled = l.frustumCulled = false; m.castShadow = true; grp.add(m, l); return grp;
 }
 
 export const PROPS: Record<string, () => THREE.Group> = {
@@ -52,7 +52,7 @@ export const PROPS: Record<string, () => THREE.Group> = {
     const pts: THREE.Vector2[] = []; for (let i = 0; i <= 10; i++) { const a = (i / 10) * 1.25; pts.push(new THREE.Vector2(Math.sin(a) * 0.36, (1 - Math.cos(a)) * 0.36)); }
     const w = new THREE.LatheGeometry(pts, 26).rotateX(-Math.PI / 2);
     const inner = new THREE.LatheGeometry(pts.map((q) => new THREE.Vector2(q.x * 0.96, q.y + 0.012)), 26).rotateX(-Math.PI / 2);
-    const g = propMesh([[w, 0x3a3d4b], [inner, 0x595e70], [box(0.05, 0.3, 0.035, 0, -0.47, -0.22), 0x8a5a30]]); g.children.forEach((m) => { const mt = (m as THREE.Mesh).material as THREE.ShaderMaterial; if (mt.uniforms.uKey) mt.side = THREE.DoubleSide; }); return g;
+    const g = propMesh([[w, 0x3a3d4b], [inner, 0x595e70], [box(0.05, 0.3, 0.035, 0, -0.47, -0.22), 0x8a5a30]]); g.children.forEach((m) => { const mt = (m as THREE.Mesh).material as THREE.Material; if (mt instanceof THREE.MeshStandardMaterial) mt.side = THREE.DoubleSide; }); return g;
   },
   horn() {
     const g = new THREE.CylinderGeometry(0.03, 0.15, 0.34, 18).rotateZ(Math.PI / 2).translate(-0.28, 0, 0);

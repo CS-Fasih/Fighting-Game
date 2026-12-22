@@ -3,7 +3,7 @@ import { M, type Obj } from '../sim/types';
 import { Ob } from '../sim/kit';
 import { Particles, Tile as T } from './particles';
 import { PROPS, glowSprite, propMesh } from './props';
-import { light } from './toon';
+import { light } from './shade';
 
 const rnd = (a = 1, b?: number) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 const PAL: Record<string, [number, number, number]> = { hit: [0xffffff, 0xffc23a, 0xff6a1a], heavy: [0xffffff, 0xff8a2a, 0xff2d4a], slash: [0xffffff, 0xbfe8ff, 0x5fb4ff], volt: [0xffffff, 0xff7ad0, 0xff8a2a], fire: [0xfff2b0, 0xffa02a, 0xff3a1a], ice: [0xffffff, 0xaef0ff, 0x4fb8ff], water: [0xffffff, 0x9fe4ff, 0x3f8fff], sound: [0xffffff, 0x9af6ff, 0xb06bff], leaf: [0xf4ffd8, 0x8fe05a, 0xff7ab8], ghost: [0xffffff, 0x9dffb8, 0x36d07a], time: [0xffffff, 0xffe28a, 0x5a78ff], gold: [0xffffff, 0xffe07a, 0xffae1a], heal: [0xffffff, 0xa8ffb8, 0x3fe07a] };

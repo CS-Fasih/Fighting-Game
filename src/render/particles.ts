@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { light } from './toon';
+import { light } from './shade';
 
 // Every spark, puff, leaf and star lives in one instanced mesh: one draw call however wild the fight gets.
 

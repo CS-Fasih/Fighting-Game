@@ -6,13 +6,17 @@ import { M, Ph, St, type GameEvent, type Match, type MatchCfg } from '../sim/typ
 import { INTRO_FIRST } from '../sim/engine';
 import { FighterView } from './fighterView';
 import { Fx, Spectacle } from './fx';
-import { loadFighterAsset, loadTexture } from './model';
+import { loadModel, loadTint, type ModelAsset } from './actor';
+import { loadMotions } from './motion';
+import { modelId } from './models';
+import { Sun } from './sun';
 import { Tile, Trail } from './particles';
 import { loadStage, type Stage } from './stage';
-import { light } from './toon';
+import { light } from './shade';
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface Look3D { tex?: string; hand?: string; model?: string; gold?: boolean; }
+/** what a fighter wears: another outfit (model), recoloured clothes (tint) or solid gold */
+export interface Look3D { model?: string; tint?: string; gold?: boolean; }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const io = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -20,27 +24,27 @@ const io = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 -
 /** Renders a match. It only ever reads the simulation. */
 export class GameView {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80);
-  readonly fx = new Fx(); private show = new Spectacle(this.fx); stage: Stage | null = null; views: (FighterView | null)[] = [null, null, null, null]; private trails: (Trail | null)[] = [];
+  readonly sun = new Sun(); readonly fx = new Fx(); private show = new Spectacle(this.fx); stage: Stage | null = null; views: (FighterView | null)[] = [null, null, null, null]; private trails: (Trail | null)[] = [];
   private pos = new THREE.Vector3(0, 1.3, 6); private look = new THREE.Vector3(0, 1.05, 0); private mode = ''; private time = 0; private shakeT = 0; private dark = 0; private punch = 0;
   private quality: Quality = 'high'; private scale = 1; private slow = 0; private cineSeed = 0; showFps = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
-    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; this.renderer.setClearColor(0x0a0718); this.scene.add(this.fx.group, this.show.group); this.resize();
+    const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor(0x0a0718); this.scene.add(this.fx.group, this.show.group, this.sun.group); this.resize();
   }
-  setQuality(q: Quality) { this.quality = q; this.scale = 1; this.resize(); for (const v of this.views) if (v) v.model.mirror.visible = q === 'high' && !!this.stage && this.stage.def.wet > 0.3; }
+  setQuality(q: Quality) { this.quality = q; this.scale = 1; this.resize(); this.sun.quality(q); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; }
   resize() {
     const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.15 : 0.8;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value); this.stage?.mirror?.size(this.quality === 'high' ? 320 : 160, w / h);
   }
   async load(cfg: MatchCfg, looks: Look3D[] = []) {
     this.unload();
-    const [stage, ...as] = await Promise.all([loadStage(cfg.stage), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const l = looks[i], a = await loadFighterAsset(l?.model ?? ROSTER[c].id); const t = l?.tex ? await loadTexture(l.tex) : undefined; return { a, t, h: l?.hand, g: l?.gold }; })]);
-    this.stage = stage as Stage; this.scene.add(this.stage.group);
-    cfg.chars.forEach((c, i) => { const e = as[i] as { a: any; t?: THREE.Texture; h?: string; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t, e.h); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
+    const [stage, , ...as] = await Promise.all([loadStage(cfg.stage), loadMotions(), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const l = looks[i], a = await loadModel(modelId(l?.model ?? ROSTER[c].id)); return { a, t: l?.tint ? await loadTint(a.meta.id, l.tint) : undefined, g: l?.gold }; })]);
+    this.stage = stage as Stage; this.scene.add(this.stage.group); this.sun.setup(this.stage, this.renderer, this.scene);
+    cfg.chars.forEach((c, i) => { const e = as[i] as { a: ModelAsset; t?: (THREE.Texture | undefined)[]; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
     this.setQuality(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
   }
-  unload() { this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.views.forEach((v, i) => { v?.group.removeFromParent(); v?.shadow.removeFromParent(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
+  unload() { this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
 
   /** effects for things that just happened */
   events(evs: GameEvent[], s: Match) {
@@ -49,9 +53,9 @@ export class GameView {
       const x = e.x / M, y = e.y / M, f = s.fs[e.w], v = this.views[e.w]; const o = f ? act(s, 1 - f.team) : null, dir = f && o ? Math.sign(f.x - o.x) || 1 : 1, d = f && f.c >= 0 ? ROSTER[f.c] : null;
       const shake = (n: number) => { fx.shake = Math.max(fx.shake, n); };
       switch (e.t) {
-        case 'hit': case 'counter': { const p = Math.min(2.1, e.a / 62) + (e.t === 'counter' ? 0.35 : 0); fx.hit(x, y, e.b, p, dir); v?.hit(e.t === 'counter' ? 0xffe0a0 : 0xffffff, 0.75); shake(0.018 + p * 0.028); if (st) { st.excite += p * 0.22; if (p > 1.3) st.flash(0xffffff, 0.1 * p); } break; }
-        case 'cinehit': fx.hit(x, y + (Math.random() - 0.5) * 0.7, e.b, e.a === 2 ? 2.4 : 1.1, dir); v?.hit(0xffffff, e.a === 2 ? 0.8 : 0.45); shake(e.a === 2 ? 0.24 : 0.07); if (e.a === 2) { st?.flash(0xffffff, 0.7); fx.crack(x); fx.burst(x, 1, e.b, 30, 7, 1.2); } break;
-        case 'block': fx.block(x, y, dir, e.b); shake(0.012); break;
+        case 'hit': case 'counter': { const p = Math.min(2.1, e.a / 62) + (e.t === 'counter' ? 0.35 : 0); fx.hit(x, y, e.b, p, dir); v?.hit(e.t === 'counter' ? 0xffe0a0 : 0xffffff, 0.75); v?.impact(-1, y, 0.35 + p * 0.4); shake(0.018 + p * 0.028); if (st) { st.excite += p * 0.22; if (p > 1.3) st.flash(0xffffff, 0.1 * p); } break; }
+        case 'cinehit': fx.hit(x, y + (Math.random() - 0.5) * 0.7, e.b, e.a === 2 ? 2.4 : 1.1, dir); v?.hit(0xffffff, e.a === 2 ? 0.8 : 0.45); v?.impact(-1, 0.8 + Math.random() * 0.8, e.a === 2 ? 1.3 : 0.7); shake(e.a === 2 ? 0.24 : 0.07); if (e.a === 2) { st?.flash(0xffffff, 0.7); fx.crack(x); fx.burst(x, 1, e.b, 30, 7, 1.2); } break;
+        case 'block': fx.block(x, y, dir, e.b); v?.impact(-1, 1, 0.28); shake(0.012); break;
         case 'armor': fx.block(x, y, dir, 'gold'); v?.hit(0xffc83a, 0.8); shake(0.03); break;
         case 'parry': fx.ring(x, y, 0x9fe8ff, 2.6, 0.35, false); fx.block(x, y, dir); shake(0.06); st?.flash(0x9fd8ff, 0.4); break;
         case 'launch': fx.dust(x, 7); shake(0.07); break;
@@ -111,17 +115,19 @@ export class GameView {
   frame(cur: Match, prev: Match, alpha: number, dt: number, corrected = false) {
     this.time += dt; light.uTime.value = this.time; const s = cur;
     const stopped = (t: number) => s.stopT > 0 && s.stopBy !== t;
-    this.views.forEach((v, i) => { if (!v) return; const f = s.fs[i], o = act(s, 1 - f.team); const g = v.group.position, ox = g.x, oy = g.y; v.update(s, f, prev.fs[i], o, alpha, stopped(f.team) ? 0 : dt);
+    this.views.forEach((v, i) => { if (!v) return; const f = s.fs[i], o = act(s, 1 - f.team); const g = v.group.position, ox = g.x, oy = g.y; v.update(s, f, prev.fs[i], o, alpha, stopped(f.team) ? 0 : dt, this.views[who(o)]);
       // a late packet moved this fighter: glide to the right place instead of jumping
       const c = this.slip[i]; if (corrected) { const dx = ox - g.x, dy = oy - g.y; if (Math.abs(dx) < 1.3 && Math.abs(dy) < 1.3) { c.x = dx; c.y = dy; } } if (c.x || c.y) { const k = Math.exp(-dt * 16); c.x *= k; c.y *= k; if (Math.abs(c.x) + Math.abs(c.y) < 0.004) c.x = c.y = 0; g.x += c.x; g.y += c.y; v.shadow.position.x += c.x; }
       const lim = v.trail.limb, T = v.tips; const tip = lim === 'w' ? T.w : T[lim], mid = lim === 'w' ? T.wm : lim === 'l' ? T.lm : lim === 'r' ? T.rm : lim === 'a' ? T.am : T.bm; if (f.stop <= 0 || !v.trail.on) this.trails[i]!.push(tip, mid, v.trail.on && v.group.visible, dt); });
     if (this.show.active) { const A = act(s, 0), B = act(s, 1), f = A.st === St.Cine && A.mv >= 0 ? A : B.st === St.Cine && B.mv >= 0 ? B : null; if (!f) this.show.stop(); else { const v = act(s, 1 - f.team), dur = ROSTER[f.c].moves[f.mv].super!.dur; this.show.update(f.sf + alpha, dur, (f.x + v.x) / 2 / M, v.x / M, f.face, this.time, dt); } }
     this.direct(s, alpha, dt);
-    if (this.stage) { this.stage.setDark(Math.max(this.dark, s.stopT > 0 ? 0.7 : 0), 1); this.stage.update(this.time, dt, s.f / BEAT); } light.uRimPow.value = 1 + this.dark * 0.6;
-    this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.fx.parts.update(dt); this.renderer.render(this.scene, this.camera);
+    if (this.stage) { this.stage.setDark(Math.max(this.dark, s.stopT > 0 ? 0.7 : 0), 1); this.stage.update(this.time, dt, s.f / BEAT); } light.uRimPow.value = 1 + this.dark * 0.8; if (this.stage) this.sun.follow(this.look.x, this.dark, this.stage);
+    this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.fx.parts.update(dt); this.scene.fog = this.stage?.fog ?? null; if (this.quality !== 'low' && this.stage?.mirror) this.stage.reflect(this.renderer, this.scene, this.camera, this.noMirror()); this.renderer.render(this.scene, this.camera);
     // keep the frame rate up on weaker phones by trading resolution
     if (dt > 0.0215) { if (++this.slow > 80 && this.scale > 0.55) { this.scale *= 0.86; this.slow = 0; this.resize(); } } else if (this.slow > 0) this.slow -= 0.5;
   }
+  private noMirror(): THREE.Object3D[] { const h = this.hideList; h.length = 0; for (const v of this.views) if (v) h.push(v.shadow, ...v.model.lines); return h; }
+  private hideList: THREE.Object3D[] = [];
   /** screen position (0..1) of a point in the arena, for text callouts */
   project(x: number, y: number): { x: number; y: number } { T1.set(x, y, 0).project(this.camera); return { x: (T1.x + 1) / 2, y: (1 - T1.y) / 2 }; }
 }
