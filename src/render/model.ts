@@ -9,16 +9,24 @@ export interface FighterAsset { meta: ModelMeta; geo: THREE.BufferGeometry; tex:
 
 const cache = new Map<string, Promise<FighterAsset>>();
 
+/** Some web hosts only serve well-known file types. "npm run preview:page" packs each fighter into one JSON file for them. */
+const PACKED = !!import.meta.env.VITE_PACKED; const packs = new Map<string, Promise<{ meta: ModelMeta; bin: string; tex: string; late?: string }>>();
+const pack = (id: string) => { let p = packs.get(id); if (!p) packs.set(id, (p = fetch(`./assets/fighters/${id}.json`).then((r) => r.json()))); return p; };
+
 export function loadTexture(url: string): Promise<THREE.Texture> {
+  const late = PACKED && /fighters\/(\w+)_late\.webp$/.exec(url); if (late) return pack(late[1]).then((d) => loadTexture('data:image/webp;base64,' + d.late));
   return new Promise((res, rej) => new THREE.TextureLoader().load(url, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; res(t); }, undefined, rej));
 }
+const parts = async (id: string): Promise<[ModelMeta, ArrayBuffer, THREE.Texture]> => {
+  const base = `./assets/fighters/${id}`; if (!PACKED) return Promise.all([fetch(base + '.json').then((r) => r.json()), fetch(base + '.bin').then((r) => r.arrayBuffer()), loadTexture(base + '.webp')]);
+  const d = await pack(id); return [d.meta, Uint8Array.from(atob(d.bin), (c) => c.charCodeAt(0)).buffer as ArrayBuffer, await loadTexture('data:image/webp;base64,' + d.tex)];
+};
 
 export function loadFighterAsset(id: string): Promise<FighterAsset> {
   let p = cache.get(id);
   if (!p) {
-    const base = `./assets/fighters/${id}`;
-    p = Promise.all([fetch(base + '.json').then((r) => r.json()), fetch(base + '.bin').then((r) => r.arrayBuffer()), loadTexture(base + '.webp')]).then(([meta, bin, tex]) => {
-      const m = meta as ModelMeta, geo = new THREE.BufferGeometry();
+    p = parts(id).then(([meta, bin, tex]) => {
+      const m = meta, geo = new THREE.BufferGeometry();
       const arr = (n: string) => { const l = m.layout[n]; return new TYPES[l.type](bin, l.offset, l.count); };
       // positions are stored as 16-bit fractions of the model's size
       const q = arr('position') as Int16Array, pos = new Float32Array(q.length);

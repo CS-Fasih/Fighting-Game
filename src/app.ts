@@ -10,7 +10,7 @@ import { Lobby } from './render/lobby';
 import { ROSTER } from './sim/roster';
 import { clear, h, layout, view } from './ui/dom';
 import { Hud } from './ui/hud';
-import { navigate, refreshTips, setOverlay, topModal } from './ui/kit';
+import { modal, navigate, refreshTips, setOverlay, topModal } from './ui/kit';
 import { TouchPad } from './ui/touch';
 import { versusCard } from './ui/versus';
 import { pauseMenu } from './ui/pause';
@@ -45,7 +45,7 @@ export class App {
   private key(k: 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause') {
     if (this.fight && !this.locked && !topModal()) { if (k === 'pause' || k === 'back') this.pause(); return; } const m = topModal(), root = m ? m.el : this.pauseEl ? this.over : this.ui;
     if (k === 'up' || k === 'down' || k === 'left' || k === 'right') navigate(root, k); else if (k === 'ok') { const a = document.activeElement as HTMLElement; if (a && root.contains(a) && a.tagName === 'BUTTON') a.click(); else navigate(root, 'down'); }
-    else if (m) { audio.sfx('back', 0.7); m.close(); } else if (this.pauseEl) { this.pauseEl.close(); } else if (this.screen?.back) { audio.sfx('back', 0.7); this.screen.back(); }
+    else if (m) { audio.sfx('back', 0.7); m.close(); } else if (this.pauseEl) { this.pauseEl.close(); } else if (this.screen?.back) { audio.sfx('back', 0.7); this.screen.back(); } else if (k === 'back' && Capacitor.isNativePlatform() && this.screen) modal('Going home?', [h('p', null, 'Your progress is saved.')], [['Leave the game', () => { flush(); void Native.exitApp(); }], ['Stay', null, 'go']]);
   }
 
   /** show another screen */

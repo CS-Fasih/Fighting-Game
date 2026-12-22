@@ -18,10 +18,10 @@ export class TouchPad {
     this.place();
   }
   place() {
-    const p = this.prefs, k = (this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize) * p.size), W = view.w, H = view.h, side = (x: number) => (p.swap ? W - x : x); const safe = parseFloat(getComputedStyle(this.el).getPropertyValue('--safe') || '0') || 0;
-    const X = W - 9.4 * k - safe, Y = H - 8.2 * k, R = 4.25 * k; const pos: Record<string, [number, number, number]> = { P: [X - R, Y, 2.85], K: [X, Y + R, 2.85], H: [X, Y - R, 2.85], S: [X + R, Y, 2.85], X: [X - R * 2.02, Y + R * 0.98, 2.3], T: [X - R * 1.62, Y - R * 1.12, 2.35], G: [X - R * 0.62, Y + R * 0.62, 1.15], F: [X + R * 0.98, Y - R * 1.0, 1.9] };
+    const p = this.prefs, k = (this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize) * p.size), W = view.w, H = view.h, side = (x: number) => (p.swap ? W - x : x); const btnSafe = p.swap ? view.safeL : view.safeR, stickSafe = p.swap ? view.safeR : view.safeL;
+    const X = W - 9.4 * k - btnSafe * 0.8, Y = H - 8.2 * k - view.safeB * 0.6, R = 4.25 * k; const pos: Record<string, [number, number, number]> = { P: [X - R, Y, 2.85], K: [X, Y + R, 2.85], H: [X, Y - R, 2.85], S: [X + R, Y, 2.85], X: [X - R * 2.02, Y + R * 0.98, 2.3], T: [X - R * 1.62, Y - R * 1.12, 2.35], G: [X - R * 0.62, Y + R * 0.62, 1.15], F: [X + R * 0.98, Y - R * 1.0, 1.9] };
     for (const b of this.btns) { const [x, y, r] = pos[b.id]; b.x = side(x); b.y = y; b.r = r * k; b.el.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.r * 2}px;height:${b.r * 2}px;font-size:${k}px`; }
-    this.cx = side(9.2 * k + safe); this.cy = H - 8.4 * k; this.stick.style.cssText = `width:${11.5 * k}px;height:${11.5 * k}px`; this.home(); this.el.style.setProperty('--op', String(p.opacity));
+    this.cx = side(9.2 * k + stickSafe * 0.8); this.cy = H - 8.4 * k - view.safeB * 0.6; this.stick.style.cssText = `width:${11.5 * k}px;height:${11.5 * k}px`; this.home(); this.el.style.setProperty('--op', String(p.opacity));
   }
   private home() { this.stick.style.left = this.cx + 'px'; this.stick.style.top = this.cy + 'px'; this.nub.style.transform = ''; this.stick.classList.remove('on'); }
   private isStick(x: number) { return this.prefs.swap ? x > view.w * 0.56 : x < view.w * 0.44; }

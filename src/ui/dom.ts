@@ -15,10 +15,13 @@ export function svg(body: string, box = '0 0 48 48', cls = ''): SVGSVGElement { 
 export const clear = (e: Element) => { while (e.firstChild) e.firstChild.remove(); };
 
 /** the stage every screen is drawn on: always landscape, turned by 90 degrees when the phone is held upright */
-export const view = { w: 1280, h: 720, turned: false, root: null as HTMLElement | null };
+export const view = { w: 1280, h: 720, turned: false, root: null as HTMLElement | null, /** camera notch and rounded corners, in the turned coordinate system */ safeL: 0, safeR: 0, safeB: 0 };
+let probe: HTMLElement | null = null;
+function insets() { if (!probe) { probe = h('div', { style: { position: 'fixed', visibility: 'hidden', pointerEvents: 'none', padding: 'env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)' } }); document.body.append(probe); } const c = getComputedStyle(probe), n = (s: string) => parseFloat(s) || 0; return { t: n(c.paddingTop), r: n(c.paddingRight), b: n(c.paddingBottom), l: n(c.paddingLeft) }; }
 export function layout() {
   const W = innerWidth, H = innerHeight, r = view.root; if (!r) return; view.turned = H > W; view.w = Math.max(W, H); view.h = Math.min(W, H);
   r.style.width = view.w + 'px'; r.style.height = view.h + 'px'; r.style.transform = view.turned ? `translateX(${W}px) rotate(90deg)` : 'none'; r.classList.toggle('turned', view.turned);
+  const i = insets(); view.safeL = view.turned ? i.t : i.l; view.safeR = view.turned ? i.b : i.r; view.safeB = view.turned ? i.l : i.b;
   document.documentElement.style.fontSize = Math.max(10.5, Math.min(30, view.h * 0.0315, view.w * 0.0168)) + 'px';
 }
 /** pointer position in the turned coordinate system */

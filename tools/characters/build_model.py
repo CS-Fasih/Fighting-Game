@@ -157,7 +157,9 @@ def main():
     def paint(img, side, t, is_front):
         edge = shared * (1 - s_t) + side * s_t
         if is_front:
-            edge = edge * (1 - headpix) + side_b * headpix
+            # beside the face use the back of the head (hair), but below the ears the back view shows the collar: keep the cheek
+            top_y = J["top"][1]; jaw = smooth(top_y + (chin_y - top_y) * .50, top_y + (chin_y - top_y) * .74, rowy)
+            edge = edge * (1 - headpix) + (side_b * (1 - jaw) + side_f * jaw) * headpix
             t = t * (1 - headpix) + np.minimum(t, t_head) * headpix
         return np.clip(edge * (1 - t) + img.astype(np.float32) * t, 0, 255)
     tex_f = paint(front, side_f, mix_f, True)

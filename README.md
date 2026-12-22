@@ -1,0 +1,61 @@
+# FIGHT SHIFT
+
+A tag-team fighting game for Android and the browser. The tower clock stopped at midnight, the sun has not come up, and thirteen night-shift workers want to go home.
+
+![FIGHT SHIFT](store/graphics/feature-1024x500.png)
+
+* 13 fighters with about 30 moves each, their own job powers, passive ability, finisher, voice and ending
+* 12 stages, arcade ladder, versus, tag team, online (1v1, two each, four players), lessons and practice
+* 3D fighters built from painted character sheets, drawn with a comic shader
+* Offline against the computer by default, online with rollback netcode
+* Outfits, daily tasks, night pass, ads and Google Play purchases. Nothing for sale makes a fighter stronger
+
+## Run it
+
+Needs Node 24 (22 works for everything except the Android commands).
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open the address it prints. Keyboard: `A D W S` to move, `J` punch, `K` kick, `U` heavy, `I` power, `L` dodge, `O` swap, `H` throw, `Y` finisher. Gamepads and touch work too.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Game with live reload |
+| `npm test` | Rules, netcode, lessons and shop tests |
+| `npm run build` | Checks types and builds the web version into `dist/` |
+| `npm run android:sync` | Builds and copies the game into the Android project |
+| `npm run server:dev` | Online server on this computer |
+| `npm run server:deploy` | Puts the online server on Cloudflare |
+| `npm run balance` | Plays many computer fights and prints win rates |
+| `npm run tune` | Searches for damage and toughness values that make them even |
+
+## Guides
+
+* [Publishing on Google Play](docs/PUBLISHING.md)
+* [Switching on online play](docs/ONLINE.md)
+* [Adding or changing fighters, stages and sound](docs/CONTENT.md)
+* [Privacy](docs/PRIVACY.md)
+
+## Where things are
+
+| Folder | Contents |
+|---|---|
+| `src/sim` | The fight itself: whole numbers only, same result on every phone. Fighters are in `roster.ts` |
+| `src/render` | 3D models, animation, stages, effects, camera |
+| `src/net` | Rollback netcode and the online client |
+| `src/game` | A running fight, lessons |
+| `src/ui` | Menus, fight display, touch buttons |
+| `src/audio` | Sound player and which sound belongs to what |
+| `src/meta` | Save file, prices, shop, ads |
+| `server` | Matchmaking, rooms and ladder for Cloudflare Workers |
+| `android` | The Android app |
+| `art`, `tools` | Painted originals and the scripts that turn them into game files |
+| `store` | Texts and pictures for the Play Store |

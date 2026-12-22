@@ -209,7 +209,7 @@ export class FighterView {
 
   update(s: Match, f: Fighter, prev: Fighter, o: Fighter, a: number, dt: number) {
     const stopped = f.stop > 0 || s.freeze > 0; const al = stopped ? 1 : a;
-    this.clock += dt * (f.slow > 0 ? 0.5 : 1); const seen = f.st !== St.Bench || f.sf < 1; this.group.visible = seen && !this.hidden; this.shadow.visible = this.group.visible; if (!this.group.visible) { this.lastX = f.x; return; }
+    this.clock += dt * (f.slow > 0 ? 0.5 : 1); const seen = f.st !== St.Bench; this.group.visible = seen && !this.hidden; this.shadow.visible = this.group.visible; if (!this.group.visible) { this.lastX = f.x; return; }
     const jump = Math.abs(f.x - prev.x) > 0.6 * M; let x = (jump ? f.x : prev.x + (f.x - prev.x) * al) / M, y = (prev.y + (f.y - prev.y) * al) / M;
     this.legRun += ((x - this.lastX) * f.face / Math.max(0.3, this.model.rig.legLen)) * 7.5; this.lastX = x;
     const key = this.statePose(s, f, o, al, this.goal);
