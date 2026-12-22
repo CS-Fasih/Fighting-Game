@@ -15,12 +15,15 @@ export const light = {
   uTime: { value: 0 },
 };
 
-export interface ToonOpts { map?: THREE.Texture | null; color?: THREE.ColorRepresentation; emissive?: THREE.ColorRepresentation; rim?: number; side?: THREE.Side; vertexColors?: boolean; transparent?: boolean; }
+export interface ToonOpts { map?: THREE.Texture | null; color?: THREE.ColorRepresentation; emissive?: THREE.ColorRepresentation; rim?: number; side?: THREE.Side; vertexColors?: boolean; transparent?: boolean; mirror?: boolean; }
 
 const vert = /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>
 varying vec2 vUv; varying vec3 vN; varying vec3 vP; varying float vHead;
+#ifdef MIRROR
+varying float vWy;
+#endif
 #ifdef VCOL
 attribute vec3 color; varying vec3 vCol;
 #endif
@@ -39,6 +42,9 @@ void main(){
   #endif
   vN = normalize(normalMatrix * objectNormal);
   vec4 mv = modelViewMatrix * vec4(transformed,1.);
+  #ifdef MIRROR
+  vec4 wp = modelMatrix * vec4(transformed,1.); vWy = wp.y; wp.y = -wp.y; mv = viewMatrix * wp;
+  #endif
   vP = mv.xyz;
   vHead = 0.;
   #ifdef USE_SKINNING
@@ -51,6 +57,9 @@ const frag = /* glsl */`
 uniform sampler2D map; uniform vec3 uColor, uEmis, uShade, uLit, uRimL, uRimR, uKey, uFlash;
 uniform float uRim, uRimPow, uFlashAmt, uDissolve, uTime, uOpacity; uniform vec2 uRes;
 varying vec2 vUv; varying vec3 vN; varying vec3 vP; varying float vHead;
+#ifdef MIRROR
+varying float vWy;
+#endif
 #ifdef VCOL
 varying vec3 vCol;
 #endif
@@ -94,13 +103,16 @@ void main(){
   col = mix(col, uRimR + base*.25, rr*uRim*uRimPow);
   col += uEmis;
   col = mix(col, uFlash, uFlashAmt);
+  #ifdef MIRROR
+  col = base * .55 * uOpacity * smoothstep(1.7, 0., vWy) * (.75 + .5*noise(gl_FragCoord.xy*vec2(.02,.14)));
+  #endif
   gl_FragColor = vec4(col, uOpacity);
 }`;
 
 export function toon(o: ToonOpts = {}): THREE.ShaderMaterial {
   const m = new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag,
-    defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.vertexColors ? { VCOL: 1 } : {}) },
+    defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.vertexColors ? { VCOL: 1 } : {}), ...(o.mirror ? { MIRROR: 1 } : {}) },
     uniforms: {
       ...light,
       map: { value: o.map ?? null }, uColor: { value: new THREE.Color(o.color ?? 0xffffff) }, uEmis: { value: new THREE.Color(o.emissive ?? 0) },

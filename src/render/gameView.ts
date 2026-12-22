@@ -1,0 +1,121 @@
+import * as THREE from 'three';
+import { act, who } from '../sim/kit';
+import { ROSTER } from '../sim/roster';
+import { BEAT } from '../sim/traits';
+import { M, Ph, St, type GameEvent, type Match, type MatchCfg } from '../sim/types';
+import { INTRO_FIRST } from '../sim/engine';
+import { FighterView } from './fighterView';
+import { Fx, Spectacle } from './fx';
+import { loadFighterAsset, loadTexture } from './model';
+import { Tile, Trail } from './particles';
+import { loadStage, type Stage } from './stage';
+import { light } from './toon';
+
+export type Quality = 'low' | 'medium' | 'high';
+export interface Look3D { tex?: string; hand?: string; }
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const io = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+/** Renders a match. It only ever reads the simulation. */
+export class GameView {
+  readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80);
+  readonly fx = new Fx(); private show = new Spectacle(this.fx); stage: Stage | null = null; views: (FighterView | null)[] = [null, null, null, null]; private trails: (Trail | null)[] = [];
+  private pos = new THREE.Vector3(0, 1.3, 6); private look = new THREE.Vector3(0, 1.05, 0); private mode = ''; private time = 0; private shakeT = 0; private dark = 0; private punch = 0;
+  private quality: Quality = 'high'; private scale = 1; private slow = 0; private cineSeed = 0; showFps = 0;
+
+  constructor(readonly canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; this.renderer.setClearColor(0x0a0718); this.scene.add(this.fx.group, this.show.group); this.resize();
+  }
+  setQuality(q: Quality) { this.quality = q; this.scale = 1; this.resize(); for (const v of this.views) if (v) v.model.mirror.visible = q === 'high' && !!this.stage && this.stage.def.wet > 0.3; }
+  resize() {
+    const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.15 : 0.8;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value);
+  }
+  async load(cfg: MatchCfg, looks: Look3D[] = []) {
+    this.unload();
+    const [stage, ...as] = await Promise.all([loadStage(cfg.stage), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const a = await loadFighterAsset(ROSTER[c].id); const l = looks[i]; const t = l?.tex ? await loadTexture(l.tex) : undefined; return { a, t, h: l?.hand }; })]);
+    this.stage = stage as Stage; this.scene.add(this.stage.group);
+    cfg.chars.forEach((c, i) => { const e = as[i] as { a: any; t?: THREE.Texture; h?: string } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t, e.h); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
+    this.setQuality(this.quality); this.mode = ''; this.renderer.compile(this.scene, this.camera);
+  }
+  unload() { this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.views.forEach((v, i) => { v?.group.removeFromParent(); v?.shadow.removeFromParent(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
+
+  /** effects for things that just happened */
+  events(evs: GameEvent[], s: Match) {
+    const fx = this.fx, st = this.stage;
+    for (const e of evs) {
+      const x = e.x / M, y = e.y / M, f = s.fs[e.w], v = this.views[e.w]; const o = f ? act(s, 1 - f.team) : null, dir = f && o ? Math.sign(f.x - o.x) || 1 : 1, d = f && f.c >= 0 ? ROSTER[f.c] : null;
+      const shake = (n: number) => { fx.shake = Math.max(fx.shake, n); };
+      switch (e.t) {
+        case 'hit': case 'counter': { const p = Math.min(2.1, e.a / 62) + (e.t === 'counter' ? 0.35 : 0); fx.hit(x, y, e.b, p, dir); v?.hit(e.t === 'counter' ? 0xffe0a0 : 0xffffff, 0.75); shake(0.018 + p * 0.028); if (st) { st.excite += p * 0.22; if (p > 1.3) st.flash(0xffffff, 0.1 * p); } break; }
+        case 'cinehit': fx.hit(x, y + (Math.random() - 0.5) * 0.7, e.b, e.a === 2 ? 2.4 : 1.1, dir); v?.hit(0xffffff, e.a === 2 ? 0.8 : 0.45); shake(e.a === 2 ? 0.24 : 0.07); if (e.a === 2) { st?.flash(0xffffff, 0.7); fx.crack(x); fx.burst(x, 1, e.b, 30, 7, 1.2); } break;
+        case 'block': fx.block(x, y, dir, e.b); shake(0.012); break;
+        case 'armor': fx.block(x, y, dir, 'gold'); v?.hit(0xffc83a, 0.8); shake(0.03); break;
+        case 'parry': fx.ring(x, y, 0x9fe8ff, 2.6, 0.35, false); fx.block(x, y, dir); shake(0.06); st?.flash(0x9fd8ff, 0.4); break;
+        case 'launch': fx.dust(x, 7); shake(0.07); break;
+        case 'wall': fx.hit(x, y, 'heavy', 1.7, -Math.sign(x)); fx.dust(x, 8, -Math.sign(x), 1.4); shake(0.2); if (st) st.excite += 0.8; break;
+        case 'bounce': fx.crack(x); fx.dust(x, 9, 0, 1.3); shake(0.13); break;
+        case 'fall': fx.dust(x, 8, dir, 1.1); shake(0.05); break;
+        case 'slam': fx.hit(x, y + 0.3, e.b, 1.8, dir); fx.crack(x); fx.dust(x, 10, 0, 1.4); shake(0.2); if (st) st.excite += 0.7; break;
+        case 'quake': fx.crack(x); fx.ring(x, 0.05, d?.accent ?? 0xffffff, 4, 0.45); fx.dust(x, 8, 0, 1.3); shake(0.14); break;
+        case 'ko': fx.hit(x, y, 'heavy', 2.6, dir); fx.burst(x, y, 'gold', 18, 6); shake(0.3); st?.flash(0xffffff, 1.1); if (st) st.excite = 1.6; this.punch = 1; break;
+        case 'super': st?.flash(d?.accent ?? 0xffffff, 0.8); fx.ring(x, 1.1, d?.accent ?? 0xffffff, 6, 0.6, false); fx.burst(x, 1.1, s.fs[e.w] ? ROSTER[f.c].moves[e.a]?.super?.fx ?? 'gold' : 'gold', 26, 6, 1.1); if (st) st.excite += 1; break;
+        case 'cine': this.show.start(d!.id); this.cineSeed++; break;
+        case 'tag': fx.dust(x, 10, 0, 1.3); fx.ring(x, 1, d?.accent ?? 0xffffff, 3, 0.35, false); if (st) st.excite += 0.6; break;
+        case 'dash': fx.dust(x, 4, -e.a * (f?.face ?? 1), 0.8); break; case 'jump': fx.dust(x, 4, 0, 0.8); break; case 'land': fx.dust(x, e.a ? 7 : 4, 0, e.a ? 1.1 : 0.8); break; case 'side': fx.dust(x, 4, 0, 0.7); break;
+        case 'boom': fx.hit(x, y + 0.3, 'fire', 2.2, 1); fx.burst(x, y + 0.3, 'fire', 22, 6, 1.3); fx.dust(x, 10, 0, 1.6); fx.ring(x, 0.05, 0xff8a2a, 3.4, 0.4); shake(0.2); break;
+        case 'clash': case 'pop': fx.burst(x, y, 'water', 12, 4); fx.ring(x, y, 0xffffff, 1.8, 0.3, false); break;
+        case 'reflect': fx.ring(x, y, 0xffd75e, 2, 0.3, false); fx.block(x, y, dir, 'gold'); break;
+        case 'freeze': fx.burst(x, 1, 'ice', 16, 3.4, 1.1); break; case 'root': fx.burst(x, 0.3, 'leaf', 14, 2.6); break; case 'slip': fx.burst(x, 0.2, 'water', 12, 3.6); break;
+        case 'sleep': case 'bubble': fx.burst(x, 1.2, e.t === 'sleep' ? 'sound' : 'water', 10, 2.4); break;
+        case 'pulse': fx.ring(x, y, 0xb06bff, 2.8, 0.35, false); break;
+        case 'door': fx.ring(x, 1.1, 0xffd75e, 2.2, 0.3, false); fx.burst(x, 1, 'gold', 8, 3); break; case 'dig': fx.dust(x, 12, 0, 1.4); fx.crack(x); break;
+        case 'rewind': fx.ring(x, 1, 0x7fa0ff, 2.6, 0.4, false); fx.burst(x, 1, 'time', 10, 3); break; case 'timestop': fx.ring(x, 1, 0xffd75e, 14, 0.7, false); st?.flash(0x6f8aff, 0.8); break;
+        case 'buff': case 'boil': case 'undead': fx.ring(x, 0.05, d?.accent ?? 0xffffff, 3.4, 0.5); fx.burst(x, 1, e.t === 'boil' ? 'fire' : e.t === 'undead' ? 'ghost' : 'heal', 18, 4); v?.hit(d?.accent, 0.9); if (e.t === 'undead') { shake(0.2); st?.flash(0x7dffb0, 0.7); } break;
+        case 'heal': for (let i = 0; i < 6; i++) fx.icon(x + (Math.random() - 0.5) * 0.6, 0.6 + Math.random(), Tile.plus, 0x7dffa0, 0.22, 1.2); break;
+        case 'dot': fx.icon(x, y, e.b === 'fire' ? Tile.flame : Tile.leaf, e.b === 'fire' ? 0xff8a2a : 0x8fe05a, 0.2, 1); break; case 'sizzle': fx.icon(x, 0.2, Tile.flame, 0xff8a2a, 0.24, 1.2); break;
+        case 'seal': case 'sealed': fx.icon(x, 1.7, Tile.lock, 0xffd75e, 0.34, 0.6); break; case 'slowed': fx.icon(x, 1.6, Tile.clock, 0xffe28a, 0.34, 0.6); break; case 'beat': fx.ring(x, 0.04, 0x5ef2ff, 1.8, 0.28); break;
+        case 'thorns': fx.burst(x, 1.1, 'leaf', 6, 3); break; case 'gone': if (e.a === 3) fx.burst(x, y, 'water', 9, 3); break;
+        case 'round': this.show.stop(); fx.clear(); break;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------ camera
+  private direct(s: Match, a: number, dt: number) {
+    const A = act(s, 0), B = act(s, 1), P = T1, L = T2; let mode = 'fight', k = 7;
+    const X = (f: typeof A) => this.views[who(f)]?.group.position.x ?? f.x / M, H = (f: typeof A) => this.views[who(f)]?.model.rig.height ?? 1.75;
+    const ax = X(A), bx = X(B), sep = Math.abs(ax - bx), top = Math.max(A.y, B.y) / M, asp = this.camera.aspect; const need = (w: number) => w / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * asp);
+    const tall = Math.max(H(A), H(B)); let mid = Math.max(-3.9, Math.min(3.9, (ax + bx) / 2)); let dist = Math.max(4.75 + (tall - 1.75) * 1.2, need(sep + 2.15)) + top * 0.55; P.set(mid, 1.26 + top * 0.22, dist); L.set(mid, 1.0 + (tall - 1.75) * 0.35 + top * 0.36, 0);
+    let dark = 0; const close = s.freeze > 0 && s.freezeBy >= 0; for (const f of [A, B]) { const v = this.views[who(f)]; if (v) v.hidden = close && s.freezeBy !== who(f); }
+    if (s.ph === Ph.Intro && s.round === 1) { const t = (s.pf + a) / INTRO_FIRST; const f = t < 0.4 ? A : B, h = H(f), x = X(f), q = t < 0.4 ? t / 0.4 : (t - 0.4) / 0.4; if (t < 0.8) { mode = t < 0.4 ? 'ia' : 'ib'; P.set(x + f.face * (0.55 - 0.3 * q), h * 0.8, 2.5 + 0.35 * q); L.set(x + f.face * 0.05, h * 0.72, 0); } else k = 5; }
+    else if (s.freeze > 0 && s.freezeBy >= 0) { const f = s.fs[s.freezeBy], h = H(f), q = 1 - s.freeze / 44; mode = 'super'; P.set(X(f) + f.face * mix(1.25, 0.95, q), h * 0.86, mix(2.0, 1.75, q)); L.set(X(f) + f.face * 0.1, h * 0.85, 0); dark = 1; }
+    else if (A.st === St.Cine || B.st === St.Cine) { const f = A.st === St.Cine && A.mv >= 0 ? A : B, dur = ROSTER[f.c].moves[f.mv]?.super?.dur ?? 150, n = Math.floor(f.sf / 38), last = f.sf > dur - 62; mode = 'cine' + this.cineSeed + (last ? 'L' : n); const v = last ? [0.12 * f.face, 6, 1.5] : [[0.62, 4.2, 1.0], [-0.5, 4.5, 1.7], [0.3, 3.7, 0.8], [-0.2, 4.9, 1.9]][n % 4]; const an = v[0] * f.face + (f.sf % 38) * 0.004; P.set(mid + Math.sin(an) * v[1], v[2], Math.cos(an) * v[1]); L.set(mid, 1.15, 0); dark = 0.85; k = 9; }
+    else if (A.st === St.Grab || B.st === St.Grab) { P.z = Math.min(P.z, 4.3); P.x += 0.5 * (A.st === St.Grab ? A.face : B.face); P.y = 1.35; k = 5; }
+    else if (s.ph === Ph.Ko) { P.z = Math.min(P.z, 4.7); k = 3.5; dark = s.pf < 50 ? 0.4 : 0; const l = A.hp <= 0 ? A : B; L.x = P.x = mix(mid, X(l), 0.4); }
+    else if ((s.ph === Ph.RoundEnd || s.ph === Ph.Over) && s.winner >= 0) { const f = s.winner === 2 ? A : act(s, s.winner), h = H(f), q = io((s.pf + a) / 110); mode = 'win' + s.round; P.set(X(f) + f.face * mix(-0.9, 0.35, q), h * 0.68, mix(4.1, 3.35, q)); L.set(X(f), h * 0.56, 0); k = 6; }
+    // hard cuts between shots, smooth inside a shot
+    const cut = mode !== this.mode && (this.mode === '' || mode !== 'fight' || this.mode.startsWith('ib') === false && !this.mode.startsWith('win')); const soft = this.mode === 'ib' && mode === 'fight';
+    if (cut && !soft) { this.pos.copy(P); this.look.copy(L); } this.mode = mode;
+    const t = 1 - Math.exp(-k * dt); this.pos.lerp(P, t); this.look.lerp(L, 1 - Math.exp(-k * 1.25 * dt)); this.dark += (dark - this.dark) * Math.min(1, dt * 9);
+    this.shakeT += dt * 46; const sh = this.fx.shake; this.fx.shake = Math.max(0, sh - dt * (0.4 + sh * 5)); this.punch = Math.max(0, this.punch - dt * 1.4);
+    this.camera.position.set(this.pos.x + Math.sin(this.shakeT * 1.1) * sh, this.pos.y + Math.sin(this.shakeT * 1.7 + 1) * sh, this.pos.z - this.punch * 0.25); this.camera.up.set(Math.sin(this.shakeT * 1.3) * sh * 0.16, 1, 0); this.camera.lookAt(this.look.x + Math.sin(this.shakeT) * sh * 0.4, this.look.y + Math.cos(this.shakeT * 1.4) * sh * 0.4, 0);
+  }
+
+  frame(cur: Match, prev: Match, alpha: number, dt: number) {
+    this.time += dt; light.uTime.value = this.time; const s = cur;
+    const stopped = (t: number) => s.stopT > 0 && s.stopBy !== t;
+    this.views.forEach((v, i) => { if (!v) return; const f = s.fs[i], o = act(s, 1 - f.team); v.update(s, f, prev.fs[i], o, alpha, stopped(f.team) ? 0 : dt); const lim = v.trail.limb, T = v.tips; const tip = lim === 'w' ? T.w : T[lim], mid = lim === 'w' ? T.wm : lim === 'l' ? T.lm : lim === 'r' ? T.rm : lim === 'a' ? T.am : T.bm; if (f.stop <= 0 || !v.trail.on) this.trails[i]!.push(tip, mid, v.trail.on && v.group.visible, dt); });
+    if (this.show.active) { const A = act(s, 0), B = act(s, 1), f = A.st === St.Cine && A.mv >= 0 ? A : B.st === St.Cine && B.mv >= 0 ? B : null; if (!f) this.show.stop(); else { const v = act(s, 1 - f.team), dur = ROSTER[f.c].moves[f.mv].super!.dur; this.show.update(f.sf + alpha, dur, (f.x + v.x) / 2 / M, v.x / M, f.face, this.time, dt); } }
+    this.direct(s, alpha, dt);
+    if (this.stage) { this.stage.setDark(Math.max(this.dark, s.stopT > 0 ? 0.7 : 0), 1); this.stage.update(this.time, dt, s.f / BEAT); } light.uRimPow.value = 1 + this.dark * 0.6;
+    this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.fx.parts.update(dt); this.renderer.render(this.scene, this.camera);
+    // keep the frame rate up on weaker phones by trading resolution
+    if (dt > 0.0215) { if (++this.slow > 80 && this.scale > 0.55) { this.scale *= 0.86; this.slow = 0; this.resize(); } } else if (this.slow > 0) this.slow -= 0.5;
+  }
+  /** screen position (0..1) of a point in the arena, for text callouts */
+  project(x: number, y: number): { x: number; y: number } { T1.set(x, y, 0).project(this.camera); return { x: (T1.x + 1) / 2, y: (1 - T1.y) / 2 }; }
+}
+const T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), EMPTY = new Map<number, number>();

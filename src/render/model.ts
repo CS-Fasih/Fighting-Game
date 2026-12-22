@@ -42,6 +42,8 @@ export class FighterModel {
   readonly rig: Rig;
   readonly body: THREE.SkinnedMesh;
   readonly line: THREE.SkinnedMesh;
+  /** faint copy of the body in wet floors */
+  readonly mirror: THREE.SkinnedMesh;
   readonly mat: THREE.ShaderMaterial;
   readonly lineMat: THREE.ShaderMaterial;
   readonly hands: { L: THREE.Mesh; R: THREE.Mesh; Lo: THREE.Mesh; Ro: THREE.Mesh } | null = null;
@@ -52,7 +54,9 @@ export class FighterModel {
     this.lineMat = ink();
     this.body = new THREE.SkinnedMesh(asset.geo, this.mat);
     this.line = new THREE.SkinnedMesh(asset.geo, this.lineMat);
-    this.group.add(this.rig.root, this.body, this.line);
+    const mm = toon({ map: tex ?? asset.tex, mirror: true, side: THREE.BackSide }); mm.blending = THREE.AdditiveBlending; mm.depthTest = false; mm.depthWrite = false; mm.uniforms.uOpacity.value = 0.5;
+    this.mirror = new THREE.SkinnedMesh(asset.geo, mm); this.mirror.renderOrder = -5; this.mirror.visible = false;
+    this.group.add(this.rig.root, this.body, this.line, this.mirror);
     const id = new THREE.Matrix4();
     this.handMat = toon({ color: handColor, vertexColors: true });
     const mk = (side: 'L' | 'R', geo: THREE.BufferGeometry, show: boolean) => {
@@ -67,7 +71,7 @@ export class FighterModel {
       m.add(l); m.visible = show; m.frustumCulled = l.frustumCulled = false; bone.add(m); return m;
     };
     this.hands = { L: mk('L', fist(), true), R: mk('R', fist(), true), Lo: mk('L', palm(), false), Ro: mk('R', palm(), false) };
-    for (const m of [this.body, this.line]) { m.bind(this.rig.skeleton, id); m.frustumCulled = false; }
+    for (const m of [this.body, this.line, this.mirror]) { m.bind(this.rig.skeleton, id); m.frustumCulled = false; }
   }
   /** swap between fists and open hands */
   open(l: boolean, r: boolean) { const h = this.hands!; h.L.visible = !l; h.Lo.visible = l; h.R.visible = !r; h.Ro.visible = r; }
