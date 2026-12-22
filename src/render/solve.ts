@@ -32,13 +32,15 @@ export function solve(p: Pose, out: Body): Body {
   const shrug = (i: number, px: number, py: number, s: number) => { q0.setFromAxisAngle(Z, s * Math.max(0, py) * 0.36); q1.setFromAxisAngle(Y, -s * Math.max(0, px - 0.45) * 0.3); qw[i].multiply(q1).multiply(q0); };
   shrug(B.clavL, p.lx, p.ly, 1); shrug(B.clavR, p.rx, p.ry, -1);
   for (const i of [B.spine, B.chest, B.neck, B.head, B.clavL, B.clavR, B.armL, B.armR, B.thighL, B.thighR]) place(i);
-  const hand = (r: number, hx: number, hy: number, hz: number, fl: number, sg: number, d: THREE.Vector3) => { const f = fl * D; pole.set(-0.28, -Math.cos(f), Math.sin(f) * sg); limb(r, r + 1, r + 2, A1, A2, end.set(hx * ARM, hy * ARM, hz * ARM).add(pw[r]).clone(), d, Zn); qw[r + 2].copy(qw[r + 1]); };
+  // a body that poses for the camera aims elbows, knees and toes at the camera; in a fighting stance they aim at the opponent
+  const side = (w: number) => { const u = Math.max(0, Math.min(1, (w - 12) / 30)); return u * u * (3 - 2 * u); }, ua = side(Math.abs(p.cw)), ul = side(Math.abs(p.hw)), wa = (p.cw + (90 - p.cw) * ua) * D, sw = Math.sin(wa), cw = Math.cos(wa);
+  const hand = (r: number, hx: number, hy: number, hz: number, fl: number, sg: number, d: THREE.Vector3) => { const f = fl * D; pole.set(-0.28 * sw - Math.sin(f) * sg * cw, -Math.cos(f), -0.28 * cw + Math.sin(f) * sg * sw); limb(r, r + 1, r + 2, A1, A2, end.set(hx * ARM, hy * ARM, hz * ARM).add(pw[r]).clone(), d, Zn); qw[r + 2].copy(qw[r + 1]); };
   hand(B.armL, p.lx, p.ly, p.lz, p.le, -1, X); hand(B.armR, p.rx, p.ry, p.rz, p.re, 1, Xn);
   const foot = (r: number, fx: number, fy: number, fz: number, kn: number, point: number, sg: number, yaw: number) => {
-    const k = kn * D; pole.set(Math.cos(k), 0.15, Math.sin(k) * sg); limb(r, r + 1, r + 2, L1, L2, end.set(fx * LEG, fy * LEG, fz * LEG).clone(), Yn, Z); orient(q0, yaw, 0, 0); const flat = Math.max(0, 1 - Math.max(0, fy) * 5); q1.setFromAxisAngle(X, (point || 0) * D).premultiply(qw[r + 1]); qw[r + 2].copy(q1).slerp(q0, flat); if (flat > 0.99 && point) qw[r + 2].multiply(q1.setFromAxisAngle(X, point * D)); qw[r + 3].copy(qw[r + 2]);
+    const k = (ul * (90 - kn * sg) - (1 - ul) * 16 * sg) * D; pole.set(Math.sin(k), 0.15, Math.cos(k)); limb(r, r + 1, r + 2, L1, L2, end.set(fx * LEG, fy * LEG, fz * LEG).clone(), Yn, Z); orient(q0, yaw, 0, 0); const flat = Math.max(0, 1 - Math.max(0, fy) * 5); q1.setFromAxisAngle(X, (point || 0) * D).premultiply(qw[r + 1]); qw[r + 2].copy(q1).slerp(q0, flat); if (flat > 0.99 && point) qw[r + 2].multiply(q1.setFromAxisAngle(X, point * D)); qw[r + 3].copy(qw[r + 2]);
     if (flat > 0.99 && point > 0) qw[r + 3].copy(q0);   // heel up, toes stay down
   };
-  foot(B.thighL, p.ax, p.ay, p.az, p.ak, p.ap, -1, 74); foot(B.thighR, p.bx, p.by, p.bz, p.bk, p.bp, 1, 40);
+  foot(B.thighL, p.ax, p.ay, p.az, p.ak, p.ap, -1, 24 + 50 * ul); foot(B.thighR, p.bx, p.by, p.bz, p.bk, p.bp, 1, -24 + 64 * ul);
   // spin about the spine, flip about the hips
   const turned = p.flip !== 0 || p.spin % 360 !== 0; if (turned) { q0.setFromAxisAngle(Z, p.flip * D); q2.setFromAxisAngle(Y, p.spin * D); q0.multiply(q2); }
   const q = out.q; for (let i = 0; i < NB; i++) { if (turned) qw[i].premultiply(q0); q[i * 4] = qw[i].x; q[i * 4 + 1] = qw[i].y; q[i * 4 + 2] = qw[i].z; q[i * 4 + 3] = qw[i].w; }

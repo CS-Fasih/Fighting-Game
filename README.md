@@ -6,7 +6,8 @@ A tag-team fighting game for Android and the browser. The tower clock stopped at
 
 * 13 fighters with about 30 moves each, their own job powers, passive ability, finisher, voice and ending
 * 12 stages, arcade ladder, versus, tag team, online (1v1, two each, four players), lessons and practice
-* 3D fighters built from painted character sheets, drawn with a comic shader
+* Fully sculpted 3D fighters with skeletons, moving faces and motion capture moves
+* 13 modelled arenas with ray-traced light, wet mirror floors, moving parts and a cheering audience
 * Offline against the computer by default, online with rollback netcode
 * Outfits, daily tasks, night pass, ads and Google Play purchases. Nothing for sale makes a fighter stronger
 

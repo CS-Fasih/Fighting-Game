@@ -8,7 +8,7 @@ export interface ArenaFile {
   mats: Record<string, { file: string; emit: number; alpha: number; double: boolean; w: number; h: number }>;
   groups: ({ name: string; kind: string; pivot: [number, number, number]; [k: string]: unknown } | null)[];
   meshes: { mat: string; group: number; pos: [number, number]; uv: [number, number]; uv2: [number, number]; index: [number, number] }[];
-  glows: [number, number, number, string, number, number, number][]; cones: [number, number, number, string, number, number, number][]; crowd: [number, number, number, number, number][];
+  glows: [number, number, number, string, number, number, number][]; cones: [number, number, number, string, number, number, number][]; crowd: import('./crowd').Spot[];
   sky: { top: string; mid: string; low: string; stars?: number; moon?: [number, number, number, number]; sun?: [number, number, number]; clouds?: number } | null; fog: { color: string; near: number; far: number } | null;
   floor: { mat?: string; wet?: number; normal?: string; size?: number; tiles?: number }; extra: { steam?: [number, number, number][]; [k: string]: unknown };
 }
@@ -39,7 +39,7 @@ export function moveAll(ms: Mover[], t: number, dt: number, beat: number, excite
     case 'belt': { const L = a.length as number; n.position.x = b.x + ((t * a.speed + (a.phase ?? 0)) % L) - (a.speed < 0 ? 0 : 0); break; }
     case 'tick': { const s = Math.floor(t * (a.rate ?? 1)), f = Math.min(1, (t * (a.rate ?? 1) - s) * 6); n.rotation.z = -(s - 1 + f * f * (3 - 2 * f)) * a.step; break; }
     case 'pulse': n.scale.setScalar(1 + (a.amp ?? 0.05) * Math.pow(1 - (beat % 1), 3) * (1 + excite)); break;
-    case 'door': { const o = Math.max(0, Math.sin(t * a.speed + (a.phase ?? 0)) * 3 - 2); n.rotation.y = o * (a.open ?? 1); break; }
+    case 'door': { const o = Math.min(1, Math.max(0, Math.sin(t * (a.speed ?? 6.283 / (a.every ?? 8)) + (a.phase ?? 0)) * 1.7 + 0.35)); n.rotation.y = o * (a.open ?? 1); break; }
   }
 }
 
@@ -48,7 +48,7 @@ export function moveAll(ms: Mover[], t: number, dt: number, beat: number, excite
 export class Mirror {
   readonly target: THREE.WebGLRenderTarget; private cam = new THREE.PerspectiveCamera(); private mat = { value: new THREE.Matrix4() }; private tex: { value: THREE.Texture | null }; readonly on = { value: 0 };
   constructor(private floors: THREE.Mesh[], wet: number, normal: THREE.Texture | null, size: number) {
-    this.target = new THREE.WebGLRenderTarget(512, 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.tex = { value: this.target.texture };
+    this.target = new THREE.WebGLRenderTarget(512, 256, { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.tex = { value: this.target.texture };
     for (const f of floors) { const m = (f.material as THREE.MeshBasicMaterial).clone(); f.material = m; m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uRef: this.tex, uRefMat: this.mat, uRefOn: this.on, uWet: { value: wet }, uNor: { value: normal }, uNs: { value: 1 / size } });
       s.vertexShader = 'uniform mat4 uRefMat; varying vec4 vRef; varying vec3 vW;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vW = ( modelMatrix * vec4( transformed, 1. ) ).xyz; vRef = uRefMat * vec4( vW, 1. );');
@@ -58,7 +58,7 @@ float n2( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. *
 ` + s.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`{
   float pud = smoothstep( .46, .62, n2( vW.xz * .55 ) * .65 + n2( vW.xz * 1.7 + 7. ) * .35 ) * uWet; vec2 nr = ${normal ? 'texture2D( uNor, vW.xz * vec2( 1., -1. ) * uNs ).xy * 2. - 1.' : 'vec2( 0. )'}; nr *= 1. - pud * .9;
   vec3 V = normalize( cameraPosition - vW ); float fr = pow( 1. - max( V.y, 0. ), 3.2 ); vec2 q = vRef.xy / vRef.w + nr * .022; float lod = mix( 3.4, 1.2, pud );
-  vec3 r = textureLod( uRef, q, lod ).rgb * .6 + textureLod( uRef, q + vec2( 0., .012 ), lod + 1. ).rgb * .4; float k = uRefOn * uWet * mix( .16, .5, pud ) * ( .25 + 1.6 * fr );
+  vec3 r = textureLod( uRef, q, lod ).rgb * .6 + textureLod( uRef, q + vec2( 0., .012 ), lod + 1. ).rgb * .4; r *= 1. + 1.7 * pow( min( 1., max( r.r, max( r.g, r.b ) ) ), 3. ); float k = uRefOn * uWet * mix( .16, .5, pud ) * ( .25 + 1.6 * fr );
   outgoingLight = outgoingLight * ( 1. - .38 * pud * uWet ) + r * k;
 }
 #include <opaque_fragment>`);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadTexture } from './actor';
 import { Mirror, air, beams, halos, loadArena, moveAll, sky, steam, type Built, type Mover } from './arena';
+import { Crowd } from './crowd';
 import { light } from './shade';
 
 /** how the place lights the fighters */
@@ -26,7 +27,7 @@ export const STAGES: StageDef[] = [
 
 /** A place to fight in. */
 export class Stage {
-  readonly group = new THREE.Group(); excite = 0; flashNow = 0; readonly shadowPlane: THREE.Mesh; private dim = { value: 1 }; private mats: { m: THREE.MeshBasicMaterial; k: number }[] = []; private movers: Mover[] = []; mirror: Mirror | null = null; private quiet: THREE.Object3D[] = []; fog: THREE.Fog | null = null;
+  readonly group = new THREE.Group(); excite = 0; flashNow = 0; readonly shadowPlane: THREE.Mesh; private dim = { value: 1 }; private mats: { m: THREE.MeshBasicMaterial; k: number }[] = []; private movers: Mover[] = []; mirror: Mirror | null = null; private quiet: THREE.Object3D[] = []; fog: THREE.Fog | null = null; crowd: Crowd | null = null;
   constructor(readonly def: StageDef, built?: Built, normal?: THREE.Texture | null) {
     this.shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(26, 12), new THREE.ShadowMaterial({ opacity: 0.55, color: 0x05030c, depthWrite: false })); this.shadowPlane.rotation.x = -Math.PI / 2; this.shadowPlane.position.y = 0.006; this.shadowPlane.receiveShadow = true; this.shadowPlane.renderOrder = 1; this.group.add(this.shadowPlane);
     if (def.air) { const a = air(def.air === 'steam' ? 'dust' : def.air, def.airColor ?? 0xffffff, light.uTime); this.group.add(a); this.quiet.push(a); }
@@ -39,7 +40,8 @@ export class Stage {
   setDark(k: number, _who: number) { this.dim.value = 1 - 0.84 * k; }
   /** draw the street upside down for the wet floor, before the real picture */
   reflect(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, hide: THREE.Object3D[]) { this.mirror?.render(r, scene, cam, [this.shadowPlane, ...this.quiet, ...hide]); }
-  update(t: number, dt: number, beat: number) { this.flashNow = Math.max(0, this.flashNow - dt * 4.5); this.excite = Math.max(0, this.excite - dt * 0.5); const f = this.dim.value * (1 + this.flashNow * 0.8); for (const m of this.mats) m.m.color.setScalar(m.k * f); moveAll(this.movers, t, dt, beat, this.excite); }
+  update(t: number, dt: number, beat: number) { this.flashNow = Math.max(0, this.flashNow - dt * 4.5); this.excite = Math.max(0, this.excite - dt * 0.5); const f = this.dim.value * (1 + this.flashNow * 0.8); for (const m of this.mats) m.m.color.setScalar(m.k * f); moveAll(this.movers, t, dt, beat, this.excite); this.crowd?.update(this.excite, dt); }
+  async people(list: import('./crowd').Spot[], seed: number) { this.crowd = await Crowd.load(list, seed, light.uTime, this.dim, new THREE.Color(this.def.light.key).lerp(new THREE.Color(this.def.light.sky), 0.45).multiplyScalar(0.9)); if (this.crowd) this.group.add(this.crowd.group); }
   dispose() { this.group.removeFromParent(); this.mirror?.dispose(); this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); }
 }
 
@@ -51,5 +53,5 @@ function bare(def: StageDef): Stage {
 function gradient(a: number, b: number) { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const g = cv.getContext('2d')!, l = g.createLinearGradient(0, 0, 0, 128); l.addColorStop(0, '#0a0818'); l.addColorStop(0.55, '#' + new THREE.Color(a).multiplyScalar(0.5).getHexString()); l.addColorStop(1, '#' + new THREE.Color(b).multiplyScalar(0.8).getHexString()); g.fillStyle = l; g.fillRect(0, 0, 4, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 export async function loadStage(i: number): Promise<Stage> {
-  const def = STAGES[i] ?? STAGES[0]; try { const b = await loadArena(def.id); const nf = (b.file.floor as { normalFile?: string }).normalFile; let n: THREE.Texture | null = null; if (nf) { n = await loadTexture(`${import.meta.env.BASE_URL}assets/surfaces/${nf}`, false); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.needsUpdate = true; } return new Stage(def, b, n); } catch (e) { console.warn('arena', def.id, e); return bare(def); }
+  const def = STAGES[i] ?? STAGES[0]; try { const b = await loadArena(def.id); const nf = (b.file.floor as { normalFile?: string }).normalFile; let n: THREE.Texture | null = null; if (nf) { n = await loadTexture(`${import.meta.env.BASE_URL}assets/surfaces/${nf}`, false); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.needsUpdate = true; } const st = new Stage(def, b, n); await st.people(b.file.crowd ?? [], i).catch((e) => console.warn('audience', e)); return st; } catch (e) { console.warn('arena', def.id, e); return bare(def); }
 }

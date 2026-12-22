@@ -6,6 +6,8 @@ export interface ModelMeta {
   id: string; height: number;
   parts: { name: string; verts: number; tris: number; layout: Record<string, { o: number; n: number; t: 'f32' | 'i8' | 'u16' | 'u8' | 'u32' | 'i16'; s: number }>; morphs?: string[] }[];
   joints: Record<string, [number, number, number]>;
+  /** spectators: only a colour picture */
+  plain?: boolean;
   /** recoloured versions and the parts they change */
   tints?: Record<string, string[]>;
   /** extra bones: hair, coat tails, fingers … [name, parent bone, start x,y,z, end x,y,z] */

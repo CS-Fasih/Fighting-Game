@@ -12,17 +12,38 @@ Key, button, name, animation, length in frames, then the hits: first active fram
 
 `hp` is toughness in percent, `power` is damage in percent. After changing moves run `npm test`, then `npm run balance`. `npm run tune` suggests new values.
 
-## Add an outfit
+## How a fighter is made
 
-1. Paint or generate a front and back view like the ones in `art/sheets` (1536 x 1024, plain grey background, arms away from the body) and save it as `art/sheets/NAME_off.jpg`.
-2. Run `python tools/characters/build_all.py NAME_off --joints`. It cuts out the figure, finds the joints with ViTPose, inflates it into a 3D model and writes `public/assets/fighters/NAME_off.*`. It needs Python with torch (CPU is enough), transformers, opencv, scipy and scikit-image.
-3. Outfits and prices are in `src/meta/economy.ts`.
+Every fighter is a complete 3D model with a skeleton, soft skin and a moving face. The scripts are in `tools/fighters`; they expect one big working folder (called `/work` in the scripts) with Python 3.13, torch, transformers, diffusers, numba, opencv, xatlas, fast-simplification, meshoptimizer and mediapipe. No graphics card is needed, but a good processor is: a body takes about 20 minutes, a head about 15.
 
-`tools/characters/recolor.py` makes the Late Shift colours.
+1. **Draw.** `draw/chars.py front NAME` writes the drawing order, `draw/draw.py` draws it with FLUX.2 klein. `draw/heads.sh NAME` adds the big portrait.
+2. **Body.** `make.sh NAME HEIGHT` cuts the figure out (SAM 2.1), sculpts it (TRELLIS.2), closes the skin, finds the joints (ViTPose), reduces it to 56,000 triangles, paints it with the drawing, builds the skeleton and writes `public/assets/models/NAME`.
+3. **Head.** `makehead.sh NAME` does the same for the portrait at higher detail, fits the head to the body, cuts the lips open, adds mouth, teeth and tongue and creates the expressions `shut`, `angry`, `open`, `teeth`, `smile` and `sad`.
+4. Add the name to `MODELS` in `src/render/models.ts`.
 
-## Add a fighter
+`redo.sh NAME HEIGHT` repeats everything after the sculpting. `makefan.sh` makes the small spectators.
 
-Sheet and portrait (`art/portraits`, green background, then `tools/art/portraits.py`), an entry in `roster.ts`, a stance in `src/render/looks.ts`, a voice in `tools/audio/lines.ts`, an ending in `src/ui/endings.ts`, a price in `economy.ts`. The computer opponent learns the new moves by itself. Online, both players need the same version: raise `PROTOCOL` in `src/net/protocol.ts` whenever fighters, moves or rules change.
+Then the fighter needs an entry in `src/sim/roster.ts`, a stance and victory pose in `src/render/looks.ts`, a portrait (`art/portraits`, green background, then `tools/art/portraits.py`), a voice in `tools/audio/lines.ts`, an ending in `src/ui/endings.ts` and a price in `src/meta/economy.ts`. The computer opponent learns the new moves by itself. Online, both players need the same version: raise `PROTOCOL` in `src/net/protocol.ts` whenever fighters, moves or rules change.
+
+## Moves
+
+Recorded moves come from the free CMU motion capture library. `tools/motion/table.py` lists which part of which recording is used, `build.py` converts them into `public/assets/motions.bin`. `src/render/moves.ts` says which recording plays for which attack. Attacks nobody ever recorded, such as swinging a frozen tuna, are written by hand in `src/render/clips.ts`.
+
+## Places
+
+Each arena is a small program in `tools/arenas/places` that builds real geometry with the kit in `tools/arenas/kit.py`. `arena.sh NAME` puts it together, calculates the light with Blender Cycles and writes `public/assets/arenas/NAME`. Colours, lamps and moving parts are all in that one file. How the place lights the fighters is in `src/render/stage.ts`.
+
+## Look at your changes
+
+With `npm run dev` running:
+
+| Page | Shows |
+|---|---|
+| `/dev/actor.html?id=joule&clips=jab1,round1` | recorded moves on a model |
+| `/dev/face.html?id=joule` | all expressions |
+| `/dev/looks.html` | stances and poses of everyone |
+| `/dev/moves.html?a=0&b=1` | every move of fighter 0 against fighter 1 |
+| `/dev/fight.html?a=0&b=1&stage=3` | a computer fight as a contact sheet |
 
 ## Sound
 

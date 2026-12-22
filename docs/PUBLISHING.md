@@ -100,7 +100,8 @@ Products only work after you have uploaded a build to a test track and activated
 ## Before you press publish
 
 * Search the trademark registers of the countries you care about for FIGHT SHIFT, or ask a lawyer to. On 22 December 2026 I found no game with this exact name on Google Play, the App Store or Steam and no hit in WIPO's database, but that was a quick look, not a legal check. The domain fightshift.com belongs to somebody else.
-* The artwork was painted with FLUX.2 klein and the voices were spoken by Kokoro, both under the Apache 2.0 licence. In many countries purely machine-made pictures have weak copyright protection of their own. If the game takes off, consider paying an artist to redraw the main characters; the game loads them from `art/sheets`, so they can be replaced one by one.
+* The characters were drawn with FLUX.2 klein (Apache 2.0) and sculpted with TRELLIS.2 (MIT), the voices were spoken by Kokoro (Apache 2.0). All of that may be sold. In many countries purely machine-made pictures and models have weak copyright protection of their own. If the game takes off, consider paying a 3D artist to rework the main characters; every fighter is a separate folder in `public/assets/models`, so they can be replaced one by one.
+* Many moves are recordings from the CMU motion capture library. It may be used in products that are sold, but the recordings themselves must not be resold. The game names the library in its credits, please leave that in.
 * Selling digital items makes you a trader in the EU. The Play Console will ask for an address and phone number and shows them publicly.
 
 ## Keeping the money honest

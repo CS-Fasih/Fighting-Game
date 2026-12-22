@@ -20,10 +20,10 @@ interface Actor { key: string; view: FighterView | null; spot: Spot; t: number; 
 export class Lobby {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80); private stage: Stage | null = null; private stageId = -1; private actors = new Map<string, Actor>(); private time = 0;
   private pos = new THREE.Vector3(0, 1.2, 5); private look = new THREE.Vector3(0, 1, 0); private goalP = new THREE.Vector3(0, 1.2, 5); private goalL = new THREE.Vector3(0, 1, 0); private shiftX = 0; private goalShift = 0; dark = 0; private darkNow = 0;
-  private sun = new Sun();
+  private sun = new Sun(); private hide: THREE.Object3D[] = []; private aspect = 0; mirrorOn = true;
   constructor(private r: THREE.WebGLRenderer) { this.scene.add(this.sun.group); }
 
-  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const s = await loadStage(i); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); }
+  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const s = await loadStage(i); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); }
   /** camera: where it stands, what it looks at, and how far the picture is pushed sideways (-0.5..0.5 of the screen) to leave room for a panel */
   aim(p: [number, number, number], l: [number, number, number], shift = 0, cut = false) { this.goalP.set(...p); this.goalL.set(...l); this.goalShift = shift; if (cut) { this.pos.copy(this.goalP); this.look.copy(this.goalL); this.shiftX = shift; } }
   /** who stands where; leaves everybody alone who did not change */
@@ -62,6 +62,6 @@ export class Lobby {
       const v = a.view, s = a.spot; if (!v) continue; if (a.demo) { this.runDemo(a, dt); continue; } v.group.visible = true; a.t += dt; a.drop = Math.max(0, a.drop - dt * 4.5); const L = v.look; let p: PosePart = {}; if (s.pose !== 'stance') p = a.t < 1.5 ? L.intro[1] ?? L.intro[0] : s.pose === 'win' ? L.win[0] : L.intro[0];
       v.group.position.set(s.x, a.drop * a.drop * 0.5, s.z ?? 0); v.group.rotation.y = 0; v.show(p, s.face, dt); if (a.drop === 0 && a.t < 0.6) { /* landed */ }
     }
-    if (this.stage) { this.darkNow += (this.dark - this.darkNow) * Math.min(1, dt * 6); this.stage.setDark(this.darkNow, 1); this.stage.excite *= 0.95; this.stage.update(this.time, dt, this.time * 1.8); this.sun.follow(this.look.x, this.darkNow, this.stage); } this.r.render(this.scene, this.camera);
+    if (this.stage) { this.darkNow += (this.dark - this.darkNow) * Math.min(1, dt * 6); this.stage.setDark(this.darkNow, 1); this.stage.excite *= 0.95; this.stage.update(this.time, dt, this.time * 1.8); this.sun.follow(this.look.x, this.darkNow, this.stage); this.scene.fog = this.stage.fog; if (this.mirrorOn) { const a = w / h; if (Math.abs(a - this.aspect) > 0.01) { this.aspect = a; this.stage.mirror?.size(320, a); } this.hide.length = 0; for (const q of this.actors.values()) if (q.view) this.hide.push(q.view.shadow, ...q.view.model.lines); this.stage.reflect(this.r, this.scene, this.camera, this.hide); } } this.r.render(this.scene, this.camera);
   }
 }

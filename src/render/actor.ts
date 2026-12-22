@@ -27,7 +27,7 @@ export function loadModel(id: string, base = import.meta.env.BASE_URL): Promise<
       if (part.morphs?.length) { g.morphTargetsRelative = true; g.morphAttributes.position = part.morphs.map((n) => { const src = arr('m_' + n) as Int16Array, o = new Float32Array(src.length); for (let i = 0; i < o.length; i++) o[i] = src[i] / 200000; const a = new THREE.BufferAttribute(o, 3); a.name = n; return a; }); }
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.6); return g;
     });
-    const maps = await Promise.all(meta.parts.map(async (q) => { const [color, normal, surface] = await Promise.all([loadTexture(`${dir}${q.name}_c.webp`), loadTexture(`${dir}${q.name}_n.webp`, false), loadTexture(`${dir}${q.name}_m.webp`, false)]); return { color, normal, surface }; }));
+    const maps = await Promise.all(meta.parts.map(async (q) => { if (meta.plain) { const color = await loadTexture(`${dir}${q.name}_c.webp`); return { color, normal: color, surface: color }; } const [color, normal, surface] = await Promise.all([loadTexture(`${dir}${q.name}_c.webp`), loadTexture(`${dir}${q.name}_n.webp`, false), loadTexture(`${dir}${q.name}_m.webp`, false)]); return { color, normal, surface }; }));
     return { meta, geo, maps };
   })(); cache.set(id, p); p.catch(() => cache.delete(id)); return p;
 }
@@ -37,21 +37,21 @@ export async function loadTint(id: string, tint: string, base = import.meta.env.
 
 /** One fighter's body on screen. */
 export class Actor {
-  readonly rig: Rig; readonly group = new THREE.Group(); readonly meshes: THREE.SkinnedMesh[] = []; readonly lines: THREE.SkinnedMesh[] = []; readonly mats: Paint[] = []; private inkMat = ink();
+  readonly rig: Rig; readonly group = new THREE.Group(); readonly meshes: THREE.SkinnedMesh[] = []; readonly lines: THREE.SkinnedMesh[] = []; readonly mats: Paint[] = []; private inkMat = ink(1.35); private inkHead = ink(0.45);
   private morph: Record<string, [THREE.SkinnedMesh, number][]> = {};
   constructor(readonly asset: ModelAsset, colors?: (THREE.Texture | undefined)[]) {
     this.rig = new Rig(asset.meta); this.group.add(this.rig.root); const I = new THREE.Matrix4();
     asset.geo.forEach((g, i) => {
       const m = asset.maps[i], mat = paint({ map: colors?.[i] ?? m.color, normalMap: m.normal, surface: m.surface, soft: asset.meta.parts[i].name === 'head' ? 0.85 : 0.7 }); const s = new THREE.SkinnedMesh(g, mat); s.bind(this.rig.skeleton, I); s.castShadow = s.receiveShadow = true;
-      const l = new THREE.SkinnedMesh(g, this.inkMat); l.bind(this.rig.skeleton, I); s.frustumCulled = l.frustumCulled = false; this.mats.push(mat); this.meshes.push(s); this.lines.push(l); this.group.add(s, l);
+      const l = new THREE.SkinnedMesh(g, asset.meta.parts[i].name === 'head' ? this.inkHead : this.inkMat); l.bind(this.rig.skeleton, I); s.frustumCulled = l.frustumCulled = false; this.mats.push(mat); this.meshes.push(s); this.lines.push(l); this.group.add(s, l);
       for (const [k, n] of Object.entries(s.morphTargetDictionary ?? {})) { (this.morph[k] ??= []).push([s, n]); l.morphTargetInfluences = s.morphTargetInfluences; }
     });
   }
   /** face: how strongly one expression shows */
   face(name: string, v: number) { for (const [m, i] of this.morph[name] ?? []) m.morphTargetInfluences![i] = v; }
   flash(c: THREE.Color, k: number) { for (const m of this.mats) { m.userData.u.uFlash.value.copy(c); m.userData.u.uFlashAmt.value = k; } }
-  dissolve(k: number) { for (const m of this.mats) m.userData.u.uDissolve.value = k; this.inkMat.uniforms.uDissolve.value = k; }
+  dissolve(k: number) { for (const m of this.mats) m.userData.u.uDissolve.value = k; this.inkMat.uniforms.uDissolve.value = this.inkHead.uniforms.uDissolve.value = k; }
   /** the reward skin: cast in gold */
   gild() { for (const m of this.mats) { m.map = m.map!; m.color.set(0xffc95a); m.metalness = 1; m.roughness = 0.34; m.envMapIntensity = 1.5; const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot( sampledDiffuseColor.rgb, vec3( .3, .59, .11 ) ); diffuseColor.rgb = diffuse * ( .3 + 1.1 * smoothstep( .0, .55, l ) ); }').replace(/metalness \* smoothstep\( \.35, \.8, surf\.r \)/, 'metalness').replace('clamp( surf.g, .18, 1. )', '( .55 + .45 * surf.g )'); }; m.customProgramCacheKey = () => 'gold'; m.needsUpdate = true; } }
-  dispose() { this.group.removeFromParent(); this.mats.forEach((m) => m.dispose()); this.inkMat.dispose(); this.rig.skeleton.dispose(); }
+  dispose() { this.group.removeFromParent(); this.mats.forEach((m) => m.dispose()); this.inkMat.dispose(); this.inkHead.dispose(); this.rig.skeleton.dispose(); }
 }

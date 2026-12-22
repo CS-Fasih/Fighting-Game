@@ -12,7 +12,9 @@ export const PRIVACY: [string, string][] = [
 export const CREDITS: [string, string][] = [
   ['FIGHT SHIFT', 'An original game. Fighters, places, story, music and sound were made for it.'],
   ['Made with', 'Three.js (MIT), Capacitor (MIT), TypeScript and Vite (Apache 2.0 and MIT), AdMob plugin by the Capacitor community (MIT), Native Purchases by Capgo (MPL 2.0).'],
-  ['Pictures', 'Painted with the FLUX.2 klein image model and turned into 3D by our own tools.'],
+  ['Characters', 'Drawn with FLUX.2 klein (Apache 2.0), sculpted with TRELLIS.2 (MIT) and finished, painted, rigged and given their faces with our own tools. Facial muscles measured on the MakeHuman base mesh (CC0).'],
+  ['Places', 'Modelled for this game and lit with Blender Cycles. Surface photographs from ambientCG (CC0).'],
+  ['Moves', 'Motion capture data obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Edited and extended by hand.'],
   ['Voices', 'Spoken by the open Kokoro voice model (Apache 2.0).'],
   ['Fonts', 'Bungee by David Jonathan Ross, Permanent Marker by Font Diner, Barlow by Jeremy Tribby. SIL Open Font License 1.1 and Apache 2.0.'],
 ];
