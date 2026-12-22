@@ -103,6 +103,9 @@ export class FighterView {
   private runLegs(o: Body, frame: number, amt: number) { if (!hasMotion('run') || amt <= 0) return; const b = sampleFrame('run', frame, this.b1); for (const i of [B.hips, B.thighL, B.shinL, B.footL, B.toeL, B.thighR, B.shinR, B.footR, B.toeR]) this.mixBone(o, b, i, amt); for (let i = 0; i < 6; i++) o.foot[i] += (b.foot[i] - o.foot[i]) * amt; for (let i = 0; i < 3; i++) o.hip[i] += (b.hip[i] - o.hip[i]) * amt; }
   private mixBone(o: Body, b: Body, i: number, t: number) { o.mixPart(b, t, [i]); }
 
+  /** the winner looks at the player, not at their own shoes */
+  private meetEye(o: Body, k: number) { for (const [i, t] of [[B.neck, k * 0.5], [B.head, k]] as const) { const n = i * 4; qa.set(o.q[n], o.q[n + 1], o.q[n + 2], o.q[n + 3]).slerp(qb.set(-0.02, 0.07, 0, 1).normalize(), t); o.q[n] = qa.x; o.q[n + 1] = qa.y; o.q[n + 2] = qa.z; o.q[n + 3] = qa.w; } }
+
   private setTool(name: string) { if (name === this.toolName) return; if (this.tool) this.tool.visible = false; this.toolName = name; this.tool = null; if (name && PROPS[name]) { this.tool = this.toolCache[name] ??= PROPS[name](); if (!this.tool.parent) this.group.add(this.tool); this.tool.visible = true; } }
 
   /** what the body should do right now; returns a key that changes whenever a new action starts */
@@ -151,7 +154,7 @@ export class FighterView {
       case St.Bubble: setPose(g, S, { flip: k * 2.6, hy: 0.62, cl: 40, nl: 34, ax: 0.24, ay: 0.3, bx: 0.1, by: 0.26, lx: 0.4, ly: -0.3, lz: 0.2, rx: 0.4, ry: -0.3, rz: -0.2, lift: 0.1 }); done(); this.mood = 'pain'; break;
       case St.Rooted: { stand(); const z = Math.sin(this.clock * 17); g.cw += z * 14; g.cl += 14; g.hy -= 0.08; g.lx = 0.5 + z * 0.2; g.rx = 0.4 - z * 0.2; g.ly = -0.2; g.ry = -0.2; g.nw += z * 10; done(); this.mood = 'fierce'; break; }
       case St.Cine: this.cine(f, o, a); key = f.mv >= 0 ? 'c' + Math.floor(f.sf / 9) : 'cv'; break;
-      case St.Win: { stand(); const w = L.winMotion, e = io(clamp01((k - 14) / 20)); lerpPose(g, g, setPose(this.tmp, S, L.win[0]), e); done(); life = 0.8; if (w && hasMotion(w)) { const i = motionInfo(w)!; sampleFrame(w, Math.min(i.n - 1, Math.max(0, (k - 14) / 60) * i.fps), this.b1); this.b1.grip[0] = this.b1.grip[1] = 1; G.mix(G, this.b1, e * (1 - io(clamp01(((k - 14) / 60 * i.fps - i.n + 24) / 24)))); G.fist[0] = G.fist[1] = 0.3; } this.mood = 'proud'; break; }
+      case St.Win: { stand(); const w = L.winMotion, e = io(clamp01((k - 14) / 20)); lerpPose(g, g, setPose(this.tmp, S, L.win[0]), e); done(); life = 0.8; if (w && hasMotion(w)) { const i = motionInfo(w)!, t = (Math.max(0, k - 14) / 60 + (w === 'flex' ? 1.7 : 0)) * i.fps; sampleFrame(w, Math.min(i.n - 1, t), this.b1); this.b1.grip[0] = this.b1.grip[1] = 1; G.mix(G, this.b1, e * (1 - io(clamp01((t - i.n + 24) / 24)))); G.fist[0] = G.fist[1] = 0.3; this.meetEye(G, e * (w === 'bow' ? 0 : w.startsWith('laugh') ? 0.45 : 0.72)); } this.mood = 'proud'; break; }
       case St.Intro: { stand(); if (s.round === 1 && L.intro.length) { const T = INTRO_FIRST, p = s.pf + a, e0 = 1 - io(clamp01((p - T * 0.46) / 22)), e1 = io(clamp01((p - T * 0.5) / 20)) * (1 - io(clamp01((p - T * 0.8) / 18))); lerpPose(g, g, setPose(this.tmp, S, L.intro[0]), e0); if (L.intro[1]) lerpPose(g, g, setPose(this.tmp, S, L.intro[1]), e1); } done(); life = 0.9; this.mood = 'proud'; break; }
       default: stand(); done();
     }
