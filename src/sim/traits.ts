@@ -11,7 +11,7 @@ const id = (f: Fighter) => ROSTER[f.c].id;
 /** changes the damage of a hit before it lands */
 export function traitDamage(s: Match, a: Fighter, d: Fighter, dmg: number, counter: boolean, b: { power: boolean }): number {
   switch (id(a)) {
-    case 'velvet': if (counter) { dmg = idiv(dmg * 115, 100); gainMeter(a, 110); emit(s, 'trait', who(a)); } break;
+    case 'velvet': if (counter) { dmg = idiv(dmg * 108, 100); gainMeter(a, 70); emit(s, 'trait', who(a)); } break;
     case 'sameday': if (a.r0 > 0) dmg = idiv(dmg * 118, 100); break;
     case 'lullaby': if (a.r1) { dmg = idiv(dmg * 120, 100); gainMeter(a, 16); } break;
     case 'suds': if (d.wet > 0) dmg = idiv(dmg * 112, 100); break;

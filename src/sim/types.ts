@@ -164,6 +164,8 @@ export interface MatchCfg {
   stage: number;
   seed: number;
   training?: boolean;
+  /** practice: the second side only guards while it holds away, so hits land on a dummy that stands still */
+  open?: boolean;
   /** health percent per place, used by story bosses and handicaps */
   hp?: number[];
 }

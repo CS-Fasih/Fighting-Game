@@ -13,7 +13,8 @@
     "server:dev": "wrangler dev --config server/wrangler.jsonc --port 8787",
     "server:deploy": "wrangler deploy --config server/wrangler.jsonc",
     "android:sync": "npm run build && cap sync android",
-    "balance": "esbuild tools/balance.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/balance.mjs --log-level=error && node node_modules/.cache/balance.mjs"
+    "balance": "esbuild tools/balance.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/balance.mjs --log-level=error && node node_modules/.cache/balance.mjs",
+    "tune": "esbuild tools/tune.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/tune.mjs && node node_modules/.cache/tune.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "^9.1.2",

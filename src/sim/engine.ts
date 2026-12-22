@@ -235,7 +235,7 @@ function updateFighter(s: Match, f: Fighter, o: Fighter) {
       return;
     }
     case St.AirHit: {
-      f.x += f.vx; f.y += f.vy; f.vy -= JGRAV + f.jug * 3;
+      f.x += f.vx; f.y += f.vy; f.vy -= JGRAV - 2 + f.jug * 3;
       const wall = STAGE - d.half * CM;
       if (iabs(f.x) >= wall && f.used & U.Blow && !(f.used & U.Splat) && f.vx * f.x > 0 && iabs(f.vx) > 150 && f.y > 12 * CM) {
         f.used |= U.Splat; f.x = f.x > 0 ? wall : -wall; f.vx = f.vy = 0; setSt(f, St.Splat, 44); emit(s, 'wall', who(f), f.x, f.y + 90 * CM); return;
@@ -358,9 +358,9 @@ const crouching = (f: Fighter) => f.st === St.Crouch || f.st === St.BlockC || f.
 // ---------------------------------------------------------------- hitting things
 
 /** 0 = not guarding, 1 = high guard, 2 = low guard */
-function guard(f: Fighter): number {
+function guard(f: Fighter, open = false): number {
   const ok = f.st === St.Idle || f.st === St.WalkB || f.st === St.Crouch || f.st === St.BlockS || f.st === St.BlockC;
-  if (!ok || f.y > 0) return 0;
+  if (!ok || f.y > 0 || (open && f.team === 1 && !holdB(f))) return 0;
   if (f.st !== St.BlockS && f.st !== St.BlockC && holdF(f)) return 0;
   return holdD(f) || f.st === St.Crouch ? 2 : 1;
 }
@@ -395,7 +395,7 @@ export function strike(s: Match, a: Fighter, d: Fighter, h: Hit, b: Blow): numbe
     startMove(s, d, moveIndex(d.c)['>' + dm.parry.to]); d.stop = 8; d.inv = 8; return 5;
   }
 
-  const g = h.unblock ? 0 : guard(d);
+  const g = h.unblock ? 0 : guard(d, s.cfg.open);
   const blocked = d.y <= 0 && ((g === 1 && h.lvl !== 'L') || (g === 2 && h.lvl === 'L'));
   const stop = h.stop ?? (h.dmg >= 90 ? 11 : h.dmg >= 60 ? 8 : 6);
 
@@ -456,7 +456,9 @@ export function strike(s: Match, a: Fighter, d: Fighter, h: Hit, b: Blow): numbe
     setSt(d, St.AirHit);
   } else if (h.launch || (counter && h.ch === 'launch')) {
     const [lx, ly] = h.launch ?? [150, 960];
-    setSt(d, St.AirHit); d.vx = lx * b.face; d.vy = idiv(ly * 100, D.weight); d.y = 1; d.jug = 1; emit(s, 'launch', wd, hx, hy);
+    // straight up rather than away, half as sensitive to weight as a normal throw-back, and the attacker recovers early: air combos are meant to be found
+    setSt(d, St.AirHit); d.vx = idiv(lx, 2) * b.face; d.vy = idiv(ly * 212, 100 + D.weight); d.y = 1; d.jug = 1; emit(s, 'launch', wd, hx, hy);
+    if (!b.proj && a.st === St.Atk && a.mv >= 0) { const m = ROSTER[a.c].moves[a.mv]; if (!m.super) a.mf = Math.max(a.mf, m.total - 17); }
   } else if (h.blow) {
     setSt(d, St.AirHit); d.used |= U.Blow; d.vx = 540 * b.face; d.vy = 400; d.y = 1; d.jug = 1;
   } else if ((h.crumple || (counter && h.ch === 'crumple')) && !(d.used & U.Crumple)) {

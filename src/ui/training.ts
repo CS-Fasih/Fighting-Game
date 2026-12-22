@@ -21,9 +21,9 @@ function choose(app: App): Screen { const mine = [charIndex(save().main)], foe =
 
 const DUMMY = ['Stands still', 'Blocks everything', 'Blocks after a hit', 'Crouches', 'Jumps', 'Attacks low and high', 'Fights back'] as const;
 export function practice(app: App, c: number, foe = c === 5 ? 1 : 5) {
-  const cfg: MatchCfg = { chars: [c, -1, foe, -1], owner: [0, 0, 2, 2], ai: [0, 0, 0, 0], rounds: 1, time: 0, rule: 'one', stage: 12, seed: seed(), training: true }; let mode = 0, full = true, best = 0; const mem = newAi(); app.input.split = false;
+  const cfg: MatchCfg = { chars: [c, -1, foe, -1], owner: [0, 0, 2, 2], ai: [0, 0, 0, 0], rounds: 1, time: 0, rule: 'one', stage: 12, seed: seed(), training: true, open: true }; let mode = 0, full = true, best = 0; const mem = newAi(); app.input.split = false;
   const bar = h('div', { class: 'trainbar' }, stepper('Dummy', [...DUMMY], 0, (v) => v, (_, i) => { mode = i; }), toggle('Full power', true, (v) => { full = v; }), h('p', null, 'No hits yet'));
-  const info = bar.querySelector('p')!; void app.start({ cfg, looks: looksFor(cfg.chars, [wearing(ROSTER[c].id), 0, 0, 0]), names: [save().name || 'You', null, 'Dummy', null], kind: 'training', team: 0, onEnd: () => {}, extra: (p, b) => (p === 2 ? dummy(app.fight!.cur, mode, mem) : b),
+  const info = bar.querySelector('p')!; void app.start({ cfg, looks: looksFor(cfg.chars, [wearing(ROSTER[c].id), 0, 0, 0]), names: [save().name || 'You', null, 'Dummy', null], kind: 'training', team: 0, onEnd: () => {}, again: () => practice(app, c, foe), extra: (p, b) => (p === 2 ? dummy(app.fight!.cur, mode, mem) : b),
     onFrame: (f) => { const s = f.cur, a = s.fs[0], d = s.fs[2]; if (full && a.st !== St.Atk && a.st !== St.Cine) a.meter = MAX_METER; if (d.combo > 1) { best = Math.max(best, d.cdmg); info.textContent = `${d.combo} hits, ${d.cdmg} damage. Best ${best}.`; } } }).then(() => { app.hud.el.append(bar); });
 }
 const away = (s: Match) => (s.fs[2].x > act(s, 0).x ? BTN.R : BTN.L), near = (s: Match) => (s.fs[2].x > act(s, 0).x ? BTN.L : BTN.R);
@@ -34,7 +34,7 @@ const lowComing = (s: Match) => { const a = act(s, 0); return a.st === St.Atk &&
 
 /** the first day at work: short lessons, each one checked by what really happens in the fight */
 export function lessons(app: App, first = false) {
-  const c = charIndex(save().main), foe = c === 5 ? 1 : 5, mate = [0, 1, 3].find((i) => i !== c && i !== foe)!; const cfg: MatchCfg = { chars: [c, mate, foe, -1], owner: [0, 0, 2, 2], ai: [0, 0, 0, 0], rounds: 1, time: 0, rule: 'one', stage: 12, seed: seed(), training: true }; app.input.split = false;
+  const c = charIndex(save().main), foe = c === 5 ? 1 : 5, mate = [0, 1, 3].find((i) => i !== c && i !== foe)!; const cfg: MatchCfg = { chars: [c, mate, foe, -1], owner: [0, 0, 2, 2], ai: [0, 0, 0, 0], rounds: 1, time: 0, rule: 'one', stage: 12, seed: seed(), training: true, open: true }; app.input.split = false;
   let n = 0, wait = 0; const st: LessonState = { count: 0, t: 0, x0: 0, seen: new Set() }; const count = h('b'), title = h('h3'), text = h('p'), steps = h('i', { class: 'xp' }, h('u')); const note = h('div', { class: 'lesson' }, h('small', null), title, text, h('div', { class: 'cnt' }, count, steps), h('button', { class: 'skip hudbtn', onclick: () => next(true) }, 'Skip')); const over = () => n >= LESSONS.length;
   const set = () => { const l = LESSONS[n]; st.count = 0; st.t = 0; st.seen.clear(); st.x0 = app.fight?.cur.fs[0].x ?? 0; note.querySelector('small')!.textContent = `Lesson ${n + 1} of ${LESSONS.length}`; title.textContent = l.title; text.replaceChildren(...l.text(app.input.lastUsed)); draw(); note.classList.remove('in'); void note.offsetWidth; note.classList.add('in'); };
   const draw = () => { const l = LESSONS[n]; count.textContent = `${Math.min(l.goal, Math.floor(st.count))} / ${l.goal}`; (steps.firstChild as HTMLElement).style.width = Math.min(1, st.count / l.goal) * 100 + '%'; };

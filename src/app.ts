@@ -19,7 +19,7 @@ export interface Screen { el: HTMLElement; enter?(): void; leave?(): void; tick?
 export type MakeScreen = (app: App) => Screen;
 
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
-const HINTS = ['Hold away from your opponent to block.', 'Hold down and away to block low attacks.', 'Punch and Kick together is a throw. It beats blocking.', 'Down + Heavy sends people into the air. Keep hitting them.', 'Every direction with Power is a different job power.', 'When the bar is full, press Heavy + Power for your finisher.', 'A partner waiting off-screen slowly gets health back.', 'Dodge into the screen to let straight attacks miss.', 'Break a throw by pressing Punch or Kick as it lands.', 'Below a quarter of health you work OVERTIME and hit harder.'];
+const HINTS = ['Hold away from your opponent to block.', 'Standing still blocks high and middle attacks. Walking forward does not.', 'Hold down and away to block low attacks.', 'Punch and Kick together is a throw. It beats blocking.', 'Down + Heavy sends people into the air. Keep hitting them.', 'Every direction with Power is a different job power.', 'When the bar is full, press Heavy + Power for your finisher.', 'A partner waiting off-screen slowly gets health back.', 'Dodge into the screen to let straight attacks miss.', 'Break a throw by pressing Punch or Kick as it lands.', 'Below a quarter of health you work OVERTIME and hit harder.'];
 
 /** Owns the screen: 3D view, interface layers, the running fight and the main loop. */
 export class App {
@@ -62,7 +62,7 @@ export class App {
     catch (e) { console.error(e); this.busy = false; vs?.el.remove(); await this.shutter(false); this.afterFight && this.go(this.afterFight); return; }
     const f = (this.fight = new Fight(this, o)); this.hud.reset(f.cur, o.names); this.hud.el.classList.add('on'); this.pad.release(); this.pad.place(); f.tick(1 / 60); this.locked = false; this.busy = false; if (vs) { vs.el.classList.add('gone'); audio.sfx('dash', 0.6, { rate: 0.8 }); window.setTimeout(() => vs.el.remove(), 420); } else await this.shutter(false);
   }
-  private stopFight() { this.pauseEl?.close(); this.pauseEl = null; this.fight = null; this.hud.el.classList.remove('on'); this.pad.release(); this.view.unload(); audio.hush(); audio.dim(false); }
+  private stopFight() { for (const e of this.hud.el.querySelectorAll('.trainbar,.lesson')) e.remove(); this.pauseEl?.close(); this.pauseEl = null; this.fight = null; this.hud.el.classList.remove('on'); this.pad.release(); this.view.unload(); audio.hush(); audio.dim(false); }
   /** leave the arena and show a menu */
   async leave(to: MakeScreen, ad = false) { if (this.busy) return; this.busy = true; this.locked = true; await this.shutter(true); this.stopFight(); this.screen?.leave?.(); clear(this.ui); this.screen = null; if (ad) await betweenFights(); this.busy = false; this.go(to); await this.shutter(false); }
 

@@ -31,7 +31,7 @@ export function fresh(): Save {
 /** fill in anything an older version did not have yet */
 function mend(d: any): Save { const f = fresh(); const o = { ...f, ...d }; o.stats = { ...f.stats, ...d.stats }; o.set = { ...f.set, ...d.set }; o.pass = { ...f.pass, ...d.pass }; o.vs = { ...f.vs, ...d.vs }; o.tag = { ...f.tag, ...d.tag }; o.online = { ...f.online, ...d.online }; for (const k of ['owned', 'skins', 'missions', 'bought', 'receipts', 'seen'] as const) if (!Array.isArray(o[k])) (o as any)[k] = f[k]; if (!Number.isFinite(o.tips)) o.tips = 0; return o; }
 
-let data: Save = fresh(); let timer = 0; const subs = new Set<() => void>();
+let data: Save = fresh(); let timer: ReturnType<typeof setTimeout> | undefined; const subs = new Set<() => void>();
 export const save = () => data;
 export async function loadSave(): Promise<Save> {
   let raw: string | null = null; try { raw = localStorage.getItem(KEY); } catch { /* storage may be blocked in a preview */ }
@@ -40,7 +40,7 @@ export async function loadSave(): Promise<Save> {
   return data;
 }
 /** call after every change; writing to disk is batched */
-export function commit() { for (const f of subs) f(); clearTimeout(timer); timer = window.setTimeout(flush, 250); }
+export function commit() { for (const f of subs) f(); clearTimeout(timer); timer = setTimeout(flush, 250); }
 export function flush() { const s = JSON.stringify(data); try { localStorage.setItem(KEY, s); } catch { /* preview */ } if (Capacitor.isNativePlatform()) void Preferences.set({ key: KEY, value: s }); }
 export function onSave(f: () => void) { subs.add(f); return () => subs.delete(f); }
 export function wipe() { const { id, key } = data; data = fresh(); flush(); return { id, key }; }

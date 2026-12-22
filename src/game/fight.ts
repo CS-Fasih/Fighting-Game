@@ -17,7 +17,7 @@ export interface FightOpts {
   /** the side of the person holding this phone */
   team: 0 | 1; online?: Online; session?: RollbackSession; song?: boolean;
   /** extra buttons for a player place each frame, e.g. the practice dummy */
-  extra?: (place: number, bits: number) => number; onFrame?: (f: Fight, evs: GameEvent[], dt: number) => void; onEnd: (t: Tally, f: Fight) => void;
+  extra?: (place: number, bits: number) => number; onFrame?: (f: Fight, evs: GameEvent[], dt: number) => void; /** how to start the same thing again */ again?: () => void; onEnd: (t: Tally, f: Fight) => void;
 }
 
 export class Fight {

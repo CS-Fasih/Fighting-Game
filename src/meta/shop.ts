@@ -6,10 +6,10 @@ import { giveFighter, giveSkin } from './economy';
 /** Products. Create the same ids in the Play Console (Monetize > In-app products). Prices shown in the app come from Google. */
 export interface Product { id: string; name: string; text: string; price: string; once: boolean; give: () => void; tag?: string; }
 export const PRODUCTS: Product[] = [
-  { id: 'starter_kit', name: 'First Night Kit', text: 'TERMINUS, her Late Shift outfit and 1,500 tips', price: '$1.99', once: true, tag: 'ONE TIME', give: () => { giveFighter('terminus'); giveSkin('terminus', 1); save().tips += 1500; } },
-  { id: 'night_pass_1', name: 'Night Pass, Season 1', text: '30 extra rewards: outfits, two fighters and 7,700 tips', price: '$4.99', once: true, give: () => { save().pass.premium = true; } },
-  { id: 'full_crew', name: 'Full Crew', text: 'Every fighter in the game, for good', price: '$7.99', once: true, tag: 'BEST VALUE', give: () => { for (const d of ROSTER) giveFighter(d.id); } },
-  { id: 'no_ads', name: 'Quiet Night', text: 'No more ads between fights. Bonus videos stay optional.', price: '$2.99', once: true, give: () => { save().noAds = true; } },
+  { id: 'starter_kit', name: 'First Night Kit', text: 'TERMINUS, an outfit, 1,500 tips', price: '$1.99', once: true, tag: 'ONE TIME', give: () => { giveFighter('terminus'); giveSkin('terminus', 1); save().tips += 1500; } },
+  { id: 'night_pass_1', name: 'Night Pass Plus', text: '30 rewards: outfits, fighters, tips', price: '$4.99', once: true, give: () => { save().pass.premium = true; } },
+  { id: 'full_crew', name: 'Full Crew', text: 'Every fighter, for good', price: '$7.99', once: true, tag: 'BEST VALUE', give: () => { for (const d of ROSTER) giveFighter(d.id); } },
+  { id: 'no_ads', name: 'Quiet Night', text: 'No ads between fights', price: '$2.99', once: true, give: () => { save().noAds = true; } },
   { id: 'tips_small', name: 'Tip Jar', text: '1,500 tips', price: '$0.99', once: false, give: () => { save().tips += 1500; } },
   { id: 'tips_medium', name: 'Big Tip', text: '5,000 tips', price: '$2.99', once: false, give: () => { save().tips += 5000; } },
   { id: 'tips_large', name: 'Payday', text: '12,000 tips', price: '$5.99', once: false, give: () => { save().tips += 12000; } },
