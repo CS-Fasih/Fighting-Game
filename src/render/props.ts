@@ -6,7 +6,7 @@ import { ink, paint as lit } from './shade';
 // Work tools, modelled in code. Long tools point along +y, with the grip at the origin.
 
 /** shape, colour, how much it is metal, how rough it is */
-type Part = [THREE.BufferGeometry, THREE.ColorRepresentation, number?, number?];
+export type Part = [THREE.BufferGeometry, THREE.ColorRepresentation, number?, number?];
 const c = new THREE.Color();
 function paint(parts: Part[]): THREE.BufferGeometry {
   return mergeGeometries(parts.map(([g0, col, metal = 0, rough = 0.55]) => {

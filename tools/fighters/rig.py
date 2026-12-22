@@ -65,8 +65,17 @@ def par(P, F, W, H, D, out):
                 px, py = x + .5013, y + .5017; w0 = ((x1 - px) * (y2 - py) - (x2 - px) * (y1 - py)) / ar; w1 = ((x2 - px) * (y0 - py) - (x0 - px) * (y2 - py)) / ar; w2 = 1 - w0 - w1
                 if w0 < 0 or w1 < 0 or w2 < 0: continue
                 z = int(min(max(w0 * z0 + w1 * z1 + w2 * z2 + .5, 0), D)); out[x, y, z] += 1 if ar < 0 else -1
+def join(solid, log=print):
+    """loose pieces (a glove behind a thin cuff, a shoe) are tied to the closest part of the body with a small bridge"""
+    from scipy.spatial import cKDTree
+    solid = solid.copy(); lb, n = ndi.label(solid, np.ones((3, 3, 3))); size = np.bincount(lb.ravel()); size[0] = 0; main = size.argmax(); todo = [c for c in np.argsort(-size) if c != main and size[c] >= 4]; solid &= (lb == main) | np.isin(lb, todo); M = np.argwhere(lb == main); made = 0
+    while todo:                                                 # always the piece that is closest next
+        T = cKDTree(M); best = min(((T.query(np.argwhere(lb == c))[0].min(), c) for c in todo)); c = best[1]; I = np.argwhere(lb == c); d, i = T.query(I); k = d.argmin(); a, b = I[k], M[i[k]]
+        for t in np.linspace(0, 1, int(d[k] * 2) + 2): q = np.round(a + (b - a) * t).astype(int); solid[q[0], q[1], q[2]] = True; solid[q[0], min(q[1] + 1, solid.shape[1] - 1), q[2]] = True
+        M = np.concatenate([M, I]); todo.remove(c); made += 1
+    log(f"  loose pieces tied on: {made}"); return solid
 def weights(V, F, P, cell, wv, wf, power=3.2, smooth=6, log=print):
-    solid, lo = solidify(V, F, cell); log("  inside", int(solid.sum()), solid.shape); S = segs(P); D = np.zeros((len(BONES), *solid.shape), np.float32); idx = np.argwhere(solid); C = lo + (idx + .5) * cell
+    solid, lo = solidify(V, F, cell); solid = join(solid, log); log("  inside", int(solid.sum()), solid.shape); S = segs(P); D = np.zeros((len(BONES), *solid.shape), np.float32); idx = np.argwhere(solid); C = lo + (idx + .5) * cell
     for b, n in enumerate(BONES):
         d = np.full(len(C), 1e9)
         for a, e in S[n]: t = np.clip(((C - a) @ (e - a)) / max((e - a) @ (e - a), 1e-9), 0, 1); d = np.minimum(d, np.linalg.norm(C - a - t[:, None] * (e - a), axis=1))
@@ -79,7 +88,8 @@ def weights(V, F, P, cell, wv, wf, power=3.2, smooth=6, log=print):
         A, E = S[n][0]; t = ((wv - A) @ (E - A)) / max((E - A) @ (E - A), 1e-9); mk = (near_ == b) & (t > .25) & (t < .85); mk = mk if mk.sum() > 30 else near_ == b; r[b] = np.clip(np.median(d[mk, b]), .02 * H, .2 * H) if mk.sum() > 10 else .05 * H; perp[b] = np.linalg.norm(wv - A - np.clip(t, 0, 1)[:, None] * (E - A), axis=1)
     for a_, b_ in (('armL', 'armR'), ('foreL', 'foreR'), ('handL', 'handR'), ('thighL', 'thighR'), ('shinL', 'shinR'), ('footL', 'footR'), ('toeL', 'toeR'), ('clavL', 'clavR')): i, j = BONES.index(a_), BONES.index(b_); r[i] = r[j] = (r[i] + r[j]) / 2
     log('  thickness cm', {n: round(float(r[b]) * 100, 1) for b, n in enumerate(BONES) if n[-1] != 'R'}); dn = d / r[None]; m = dn.min(1, keepdims=True); w = 1 / (dn / (m + .06) + .02) ** (2 * power); w[d > 1e8] = 0
-    for n in ('armL', 'armR', 'foreL', 'foreR', 'handL', 'handR'): b = BONES.index(n); q = np.clip((perp[b] / r[b] - 1.45) / .7, 0, 1); w[:, b] *= 1 - q * q * (3 - 2 * q)
+    arms = [BONES.index(n) for n in ('armL', 'armR', 'foreL', 'foreR', 'handL', 'handR')]; rest = [b for b in range(len(BONES)) if b not in arms]; mine, alt = d[:, arms].min(1), d[:, rest].min(1); e = np.clip((alt / np.maximum(mine, 1e-6) - 1.5) / 1.1, 0, 1); own = e * e * (3 - 2 * e)      # own: nothing but the arm is close, like a fist or a wide sleeve
+    for b in arms: q = np.clip((perp[b] / r[b] - 1.45) / .7, 0, 1); w[:, b] *= 1 - q * q * (3 - 2 * q) * (1 - own)
     w[w.sum(1) < 1e-12] = 1e-6
     return w, d
 def finish(w, wf, n, smooth, keep=4):
