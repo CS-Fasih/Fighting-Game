@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FIGHT SHIFT</string>
+    <string name="title_activity_main">FIGHT SHIFT</string>
+    <string name="package_name">com.halogencity.fightshift</string>
+    <string name="custom_url_scheme">com.halogencity.fightshift</string>
+    <!-- Google's public test id. Replace it with your own AdMob app id before release. -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+</resources>

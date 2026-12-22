@@ -35,7 +35,7 @@ export class Fight {
     app.view.frame(m, s.prev, s.alpha, dt, s.corrected); s.corrected = false; const on = o.online, r = o.session;
     app.hud.update(m, dt, on && r ? { ping: Math.round(r.stats.ping || on.ping), wait: on.silence() > 0.9 ? 'WAITING FOR THE OTHER SIDE' : '' } : null);
     const f = act(m, o.team), p = mate(m, f); app.pad.state(f.meter >= MAX_METER, p.c >= 0 && p.hp > 0, p.c >= 0 && canTag(m, f)); o.onFrame?.(this, evs, dt); if (this.done) return;
-    if (on && r) { const w = on.forfeit(); if (w >= 0) { this.walkover = w; this.finish(w); return; } if (m.ph === Ph.Over && r.confirmed >= r.frame - 1) on.report(m.winner, hashMatch(m)); }
+    if (on && r) { const w = on.forfeit(); if (w >= 0) { this.walkover = w; on.report(w, hashMatch(m)); this.finish(w); return; } if (m.ph === Ph.Over && r.confirmed >= r.frame - 1) on.report(m.winner, hashMatch(m)); }
     if (m.ph === Ph.Over) { this.endT += dt; if (this.endT > 0.5) this.finish(m.winner); }
   }
   private finish(w: number) { this.done = true; const t = this.tally, m = this.cur, me = this.o.team; t.won = w === me; t.draw = w === 2 || w < 0; t.rounds = me ? [m.w1, m.w0] : [m.w0, m.w1]; t.frames = m.f; this.o.onEnd(t, this); }

@@ -20,7 +20,7 @@ export function home(app: App): Screen {
     h('div', { class: 'hometop' }, h('button', { class: 'badgecard', onclick: () => app.go(crew) }, h('img', { src: face(d.id), alt: '' }), h('span', null, nm, h('small', null, `${rankName()}, level ${level()}`), h('i', { class: 'xp' }, h('u', { style: { width: ((s.xp % LEVEL_XP) / LEVEL_XP) * 100 + '%' } })))), h('div', { class: 'grow' }), tips(), h('button', { class: 'sq', 'aria-label': 'Daily punch card', onclick: () => daily(app) }, icon('gift'), cardReady() ? h('i', { class: 'dot' }, '!') : null), h('button', { class: 'sq', 'aria-label': 'Settings', onclick: () => app.go(settings) }, icon('gear'))),
     h('button', { class: 'nameplate', onclick: () => app.go(crew) }, h('b', null, d.name), h('span', null, d.job)),
     h('div', { class: 'rack' }, first,
-      card('c-vs', 'VERSUS', 'Computer or a friend', ['stat', 'velvet'], () => app.go((a) => select(a, 'vs'))), card('c-tag', 'TAG TEAM', 'Two each. Swap any time', ['broth', 'sameday'], () => app.go((a) => select(a, 'tag'))),
+      card('c-vs', 'VERSUS', 'Computer or a friend', ['stat', 'velvet'], () => app.go((a) => select(a, 'vs'))), card('c-tag', 'TAG TEAM', 'Two against two', ['broth', 'sameday'], () => app.go((a) => select(a, 'tag'))),
       card('c-net', 'ONLINE', 'Real people, 1v1 and 2v2', ['joule'], () => app.go(online)), card('c-gym', 'BREAK ROOM', 'Lessons and practice', ['dirtnap'], () => app.go(training)),
       h('nav', null, tab('Crew', 'user', () => app.go(crew)), tab('Shop', 'bag', () => app.go(shop)), tab('Night pass', 'star', () => app.go(nightPass), passWaiting()), tab('Today', 'check', () => today(app), left))));
   document.addEventListener('name', () => { nm.textContent = save().name; }, { once: true });

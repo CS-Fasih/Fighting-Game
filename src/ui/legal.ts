@@ -1,4 +1,5 @@
 // Texts that have to be inside the app. docs/PRIVACY.md and the server's /privacy page say the same.
+export const POLICY_DATE = '22 December 2026';
 export const PRIVACY: [string, string][] = [
   ['', 'FIGHT SHIFT does not ask for an account, an email address or a phone number. You can play everything except online fights without a connection.'],
   ['On your phone', 'Your progress, settings and purchases are stored on your phone. Android may include them in your own Google backup if you have switched that on.'],

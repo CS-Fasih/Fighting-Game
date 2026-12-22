@@ -9,8 +9,12 @@ for n,(cx,cy,sz) in FACE.items():
     bg=np.median(im[:40].reshape(-1,3),0); key=(g-np.maximum(r,b))/max(1,bg[1]-max(bg[0],bg[2]))
     a=np.clip(1-(key-.22)/.45,0,1)
     lab,k=ndi.label(a>.5); size=ndi.sum(a>.5,lab,np.arange(1,k+1)); keep=1+np.nonzero(size>max(size)*.004)[0]; m=np.isin(lab,keep); a*=ndi.binary_dilation(m,iterations=3)
-    if n=="broth": a[600:,760:]=0
+    if n=="broth": a[600:,760:]=0; a[685:870,708:]=0
     im[...,1]=np.where(a<.999,np.minimum(g,np.maximum(r,b)*1.02+4),np.minimum(g,np.maximum(np.maximum(r,b)+40,g*.0+np.maximum(r,b)*1.35)))
+    if n=="broth":                                                      # steam picked up the green of the backdrop
+        z=im[:250,500:]; l=z@np.array([.114,.587,.299],np.float32); k=np.clip((z[...,1]-np.maximum(z[...,0],z[...,2])*.98)/12,0,1)[...,None]; im[:250,500:]=z*(1-k)+np.dstack([l*1.18,l*1.08,l*1.04])*k
+    if n=="joule":                                                      # so did the glow of the left neon ring
+        z=im[420:650,60:188]; l=z.max(2); k=np.clip((z[...,1]-z[...,2]*.62)/22,0,1)[...,None]; im[420:650,60:188]=z*(1-k)+np.dstack([l*.78,l*.34,l*1.0])*k
     a=cv2.GaussianBlur(a,(0,0),.7); a=np.clip((a-.12)/.8,0,1); rgba=np.dstack([np.clip(im,0,255),a*255]).astype(np.uint8); rgba[rgba[...,3]<6]=0
     cv2.imwrite(f"{out}/{n}.webp",cv2.resize(rgba,(680,int(680*h/w)),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_WEBP_QUALITY,82])
     s=sz//2; y0,x0=max(0,cy-s),max(0,min(w-sz,cx-s)); f=rgba[y0:y0+sz,x0:x0+sz]; cv2.imwrite(f"{out}/{n}_face.webp",cv2.resize(f,(192,192),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_WEBP_QUALITY,84])

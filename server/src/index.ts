@@ -1,3 +1,4 @@
+import { POLICY_DATE, PRIVACY } from '../../src/ui/legal';
 import { DurableObject } from 'cloudflare:workers';
 import { PROTOCOL, type FromServer, type Mode, type RoomRules, type Seat, type StartInfo, type ToQueue, type ToServer } from '../../src/net/protocol';
 
@@ -8,6 +9,7 @@ import { PROTOCOL, type FromServer, type Mode, type RoomRules, type Seat, type S
 export interface Env {
   ROOM: DurableObjectNamespace<Room>; QUEUE: DurableObjectNamespace<Queue>; LADDER: DurableObjectNamespace<Ladder>;
   TURN_KEY_ID?: string; TURN_KEY_TOKEN?: string;
+  /** shown on the privacy page, e.g. an email address */ CONTACT?: string;
 }
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'content-type' };
@@ -22,10 +24,17 @@ const BAD = /(fuck|shit|cunt|nigg|fagg|rape|nazi|hitler|porn|whore|bitch|dick|pe
 export const cleanName = (n: unknown): string => { const s = String(n ?? '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 14); return !s || BAD.test(s.replace(/[^a-z]/gi, '')) ? 'NIGHT WORKER' : s; };
 const cleanPick = (a: unknown): number[] => (Array.isArray(a) ? a.slice(0, 2).map((v) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 64 ? (v as number) : 0)) : [0]);
 
+/** the page Google Play links to; the text is the same as inside the app */
+function privacyPage(env: Env): Response {
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!); const contact = env.CONTACT ? `<h2>Contact</h2><p>${esc(env.CONTACT)}</p>` : '';
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>FIGHT SHIFT privacy policy</title><style>body{font:17px/1.55 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1.2rem;color:#1d1436;background:#fdf3df}h1{font-size:1.7rem}h2{font-size:1.1rem;margin:1.6rem 0 .2rem}p{margin:.2rem 0}</style><h1>FIGHT SHIFT privacy policy</h1>${PRIVACY.map(([a, b]) => (a ? `<h2>${esc(a)}</h2>` : '') + `<p>${esc(b)}</p>`).join('')}${contact}<p><small>Last changed ${POLICY_DATE}.</small></p></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url), path = url.pathname.split('/').filter(Boolean);
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    if (path[0] === 'privacy' || path[0] === undefined) return privacyPage(env);
     if (path[0] === 'health') return json({ ok: true, protocol: PROTOCOL });
     if (path[0] === 'ladder') { const r = await env.LADDER.getByName('main').top(url.searchParams.get('id') ?? ''); return json(r); }
     if (path[0] === 'forget' && req.method === 'POST') { const b = (await req.json().catch(() => ({}))) as { id?: string; key?: string }; return json({ ok: await env.LADDER.getByName('main').forget(String(b.id ?? ''), String(b.key ?? '')) }); }
@@ -165,6 +174,7 @@ export class Room extends DurableObject<Env> {
 
 interface Row extends Record<string, SqlStorageValue> { id: string; hash: string; name: string; rating: number; wins: number; losses: number }
 
+const DAY = 86400e3;
 /** Player ratings. A player is an anonymous number made up by their phone plus a secret; no personal data. */
 export class Ladder extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) { super(ctx, env); ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, hash TEXT NOT NULL, name TEXT NOT NULL, rating INTEGER NOT NULL, wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL)'); ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS by_rating ON players (rating DESC)'); }); }
@@ -173,8 +183,12 @@ export class Ladder extends DurableObject<Env> {
   async hello(id: string, key: string, name: string): Promise<{ rating: number } | null> {
     if (id.length < 8 || key.length < 16) return null; const h = await this.hash(key), r = this.row(id); if (r && r.hash !== h) return null;
     if (!r) this.ctx.storage.sql.exec('INSERT INTO players (id, hash, name, rating, seen) VALUES (?, ?, ?, 1000, ?)', id, h, name, Date.now()); else this.ctx.storage.sql.exec('UPDATE players SET name = ?, seen = ? WHERE id = ?', name, Date.now(), id);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY);
     return { rating: r?.rating ?? 1000 };
   }
+  /** once a day: forget everybody who has not played for a year, as the privacy policy promises */
+  override async alarm() { this.sweep(Date.now()); if (this.ctx.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM players').one().n) await this.ctx.storage.setAlarm(Date.now() + DAY); }
+  private sweep(now: number) { this.ctx.storage.sql.exec('DELETE FROM players WHERE seen < ?', now - 365 * DAY); }
   async result(win: string, lose: string): Promise<{ win: number; lose: number; gain: number; loss: number } | null> {
     const a = this.row(win), b = this.row(lose); if (!a || !b) return null; const e = 1 / (1 + 10 ** ((b.rating - a.rating) / 400)); const k = (r: Row) => (r.wins + r.losses < 15 ? 48 : 28); const gain = Math.max(1, Math.round(k(a) * (1 - e))), loss = Math.min(b.rating - 100, Math.max(1, Math.round(k(b) * (1 - e) * 0.9)));
     this.ctx.storage.sql.exec('UPDATE players SET rating = rating + ?, wins = wins + 1 WHERE id = ?', gain, win); this.ctx.storage.sql.exec('UPDATE players SET rating = rating - ?, losses = losses + 1 WHERE id = ?', loss, lose); return { win: a.rating + gain, lose: b.rating - loss, gain, loss };

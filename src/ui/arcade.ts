@@ -37,7 +37,7 @@ function fightNext(app: App) {
   } });
 }
 
-function ending(app: App): Screen {
+export function ending(app: App): Screen {
   const s = save(), r = s.run!, d = ROSTER[r.c], best = s.arcade[d.id] ?? 0, first = !best, up = r.lv + 1 > best; let bonus = first ? 500 : up ? 300 : 100; const boss = r.lv === 2 && !ownsFighter('curfew'); s.run = null; if (up) s.arcade[d.id] = r.lv + 1; earn(bonus); if (boss) giveFighter('curfew'); commit(); app.lobby.clear(); app.lobby.dark = 0; void app.lobby.setStage(0); audio.sfx('unlock', 0.9, { wait: 0.6 });
   const el = h('div', { class: 'scr ending', style: { '--c': hex(d.color) } }, h('div', { class: 'sun' }), h('img', { class: 'who', src: portrait(d.id), alt: d.name }), h('div', { class: 'tale' }, h('h1', null, 'GOOD MORNING'), h('p', null, ENDINGS[d.id]), h('p', { class: 'pay' }, icon('tip'), h('b', null, `+${num(bonus)} tips`), h('span', null, first ? ` for ${d.name}'s first sunrise` : up ? ` for a harder night` : ' overtime pay')), boss ? h('p', { class: 'pay' }, icon('user'), h('b', null, 'CURFEW joins your crew')) : null, (() => { const b = btn('Go home', () => app.go(home), 'go big'); b.dataset.first = '1'; return b; })())); return { el, back: () => app.go(home), music: 'menu' };
 }
