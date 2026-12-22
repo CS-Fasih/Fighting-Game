@@ -13,6 +13,8 @@ for m in order:
     if d['emit']:
         e = N.new('ShaderNodeEmission'); e.inputs[1].default_value = d['emit']; Lk.new(im.outputs[0], e.inputs[0]); out = next(n for n in N if n.type == 'OUTPUT_MATERIAL'); Lk.new(e.outputs[0], out.inputs[0])
     else: Lk.new(im.outputs[0], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 1; bs.inputs['Specular IOR Level'].default_value = 0
+    if d['alpha']:                                              # light passes where the picture is empty
+        out = next(n for n in N if n.type == 'OUTPUT_MATERIAL'); src = out.inputs[0].links[0].from_socket; tr = N.new('ShaderNodeBsdfTransparent'); mx = N.new('ShaderNodeMixShader'); Lk.new(im.outputs['Alpha'], mx.inputs[0]); Lk.new(tr.outputs[0], mx.inputs[1]); Lk.new(src, mx.inputs[2]); Lk.new(mx.outputs[0], out.inputs[0])
     b = N.new('ShaderNodeTexImage'); b.image = target; N.active = b; me.materials.append(M)
 me.polygons.foreach_set('material_index', np.array([slot[i] for i in z['mat']], np.int32)); me.update(); me.validate(); ob = bpy.data.objects.new('arena', me); bpy.context.scene.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob; ob.select_set(True)
 from mathutils import Vector

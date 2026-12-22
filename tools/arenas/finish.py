@@ -25,6 +25,12 @@ def run(name):
     has = L.sum(2) > 0; L = np.nan_to_num(np.clip(L, 0, 60)); hit2 = hit & has; px = np.median(np.linalg.norm(P[:, 1:] - P[:, :-1], axis=2)[hit[:, 1:] & hit[:, :-1]]); print('  texel', round(float(px), 4), 'm, filled', round(float(hit.mean()), 2))
     for s, c in ((1, 3.), (2, 2.), (4, 1.2)): L = smooth(L, P.astype(np.float32), N, hit2, s, float(px) * 2.2, c)
     i = ndi.distance_transform_edt(~hit2, return_distances=False, return_indices=True); L = L[i[0], i[1]]; scale = float(np.percentile(L[hit].max(1), 99.7)); E = np.clip(L / scale, 0, 1) ** (1 / 2.2); E += (np.random.rand(*E.shape) - .5) / 255; o = OUT + f'arenas/{name}/'; os.makedirs(o, exist_ok=True); os.makedirs(OUT + 'surfaces', exist_ok=True); Image.fromarray((np.clip(E, 0, 1) * 255 + .5).astype(np.uint8)).save(o + 'light.webp', quality=93, method=5)
+    # light that falls on every spectator: read it from the floor around the feet
+    from scipy.spatial import cKDTree
+    fl_ = hit2 & (N[..., 1] > .8); pf, lf_ = P[fl_], L[fl_]; crowd = []; g_ = J['extra'].get('gain', 1.)
+    for q in J['crowd']:
+        k_ = np.abs(pf[:, 1] - q[1]) < .35; k_ &= (np.abs(pf[:, 0] - q[0]) < 1.1) & (np.abs(pf[:, 2] - q[2] - .5) < 1.1); c_ = np.median(lf_[k_], 0) if k_.sum() > 20 else np.median(lf_, 0); crowd.append([*q[:5], *[round(float(v_ * np.pi * g_), 3) for v_ in c_]])
+    J['crowd'] = crowd
     blob, off, ms = [], 0, []; mats = {}
     def put(a): nonlocal off; b = a.tobytes(); b += b'\0' * (-len(b) % 4); blob.append(b); r = [off, int(a.size)]; off += len(b); return r
     for m in sorted(set(z['mat'].tolist())):

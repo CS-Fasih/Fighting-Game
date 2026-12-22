@@ -34,9 +34,11 @@ export class App {
     root.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (b) audio.sfx(b.dataset.s ?? 'ok', 0.7); }, true); root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('pointerdown', () => audio.unlock(), true); this.input.onAny = () => audio.unlock();
     this.input.onMenu = (k) => this.key(k); this.hud.onPause = () => this.pause(); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(true); audio.sleep(true); flush(); } else audio.sleep(false); });
     if (Capacitor.isNativePlatform()) { void Native.addListener('backButton', () => this.key('back')); void Native.addListener('pause', () => { this.pause(true); audio.sleep(true); flush(); }); void Native.addListener('resume', () => audio.sleep(false)); }
+    // the phone took the graphics memory away while the game was in the background: start fresh, progress is saved
+    this.canvas.addEventListener('webglcontextlost', () => { flush(); const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); window.setTimeout(again, 400); });
     this.last = performance.now(); const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0, (t - this.last) / 1000)); this.last = t; this.step(dt); }; requestAnimationFrame(loop);
   }
-  applySettings() { const s = save().set; audio.volumes(s); this.pad.prefs = s; this.pad.place(); if (s.quality !== 'auto') this.view.setQuality(s.quality); else this.view.setQuality(matchMedia('(pointer: coarse)').matches ? 'medium' : 'high'); this.fps.classList.toggle('on', s.fps); }
+  applySettings() { const s = save().set; audio.volumes(s); this.pad.prefs = s; this.pad.place(); this.view.setQuality(s.quality); this.lobby.mirrorOn = this.view.level !== 'low'; this.fps.classList.toggle('on', s.fps); }
 
   private step(dt: number) {
     this.input.pollMenu(); if (this.fight) this.fight.tick(dt); else if (!this.busy) this.lobby.frame(dt); this.screen?.tick?.(dt); const touch = this.input.lastUsed === 'touch'; this.pad.el.classList.toggle('on', !!this.fight && !this.locked && touch);

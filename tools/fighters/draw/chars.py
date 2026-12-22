@@ -22,7 +22,7 @@ FACE = {
 "suds": "a thin old man, bald sun-tanned head with white hair at the sides, big ears, bushy white moustache, bushy white eyebrows, deep wrinkles",
 "velvet": "a big man with a very thick neck, black hair tied back in a tight man bun, short trimmed black beard, heavy eyebrows, dark eyes",
 "sameday": "a young woman with brown skin, a white baseball cap worn backwards, big curly dark brown hair with hot pink tips, brown eyes, freckles",
-"lullaby": "a young woman with pale skin, a lilac purple bob haircut with a straight fringe, sleepy violet eyes, small nose, soft lips",
+"lullaby": "a grown woman of about thirty-two with pale skin, strong cheekbones and mature adult features, a lilac purple bob haircut with a straight fringe, violet eyes, dark lipstick",
 "brine": "a burly man with a dark blue knitted beanie, a thick bushy ginger beard and moustache, ginger eyebrows, green eyes, weathered red cheeks, broad nose",
 "latch": "a slim man with slicked-back black hair, thin black goatee and moustache, narrow face, sharp cheekbones, thin eyebrows, hazel eyes",
 "bramble": "a Black woman with a big round natural afro with pink roses in it, high cheekbones, brown eyes, full lips",

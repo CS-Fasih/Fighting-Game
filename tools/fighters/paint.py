@@ -26,6 +26,21 @@ def clean(v, f, a, skin, size, most=70., log=print, also=()):
 def front_view(v, f, a, H=1024, pad=30):
     from show import raster
     lo, hi = v.min(0), v.max(0); c = (lo + hi) / 2; k = (H - 2 * pad) / (hi[2] - lo[2]); W = int((hi[0] - lo[0]) * k + 2 * pad); P = np.stack([(v[:, 0] - c[0]) * k + W / 2, H / 2 - (v[:, 2] - c[2]) * k, v[:, 1]], 1).astype(np.float32); O, Z, T = raster(P, f.astype(np.int32), a[:, :3].astype(np.float32), W, H); return np.where((T >= 0)[..., None], O, 0), np.where(T >= 0, Z, np.nan), T >= 0, (k, c, W, H)
+def palette(x, y, cell=9., least=25):
+    """x, y: the same spots in two colourings (Lab). returns a function that carries any colour of the first over to the second"""
+    key = np.floor(x / cell).astype(int); u, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True); inv = inv.ravel(); mx = np.stack([np.bincount(inv, x[:, j]) for j in range(3)], 1) / cnt[:, None]; my = np.stack([np.bincount(inv, y[:, j]) for j in range(3)], 1) / cnt[:, None]; k = cnt > least; mx, my, cnt = mx[k], my[k], cnt[k]; tr = cKDTree(mx)
+    def f(rgb):
+        L0 = lab(rgb); out = np.empty_like(L0)
+        for i in range(0, len(L0), 400000): d, j = tr.query(L0[i:i + 400000], k=min(8, len(mx)), workers=-1); w = cnt[j] ** .35 / (d + 4) ** 2.5; w /= w.sum(1, keepdims=True); out[i:i + 400000] = L0[i:i + 400000] * .85 + ((my - .85 * mx)[j] * w[..., None]).sum(1)
+        return np.clip(cv2.cvtColor(out.reshape(-1, 1, 3).astype(np.float32), cv2.COLOR_LAB2RGB).reshape(-1, 3) * 255, 0, 255)
+    return f
+def match(a1, a2, on, steps=((46, 26), (30, 16), (18, 9), (10, 6)), bg=128):
+    """how far every dot of picture a2 must move to lie on picture a1; only edges and outlines vote"""
+    H, W = a1.shape[:2]; mx, my = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32)); g = lambda x: cv2.cvtColor(np.clip(x, 0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY); f1 = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM); f1.setFinestScale(1); f1.setPatchSize(12); f1.setPatchStride(4); G1 = cv2.GaussianBlur(g(a1), (0, 0), 1.); edge = lambda x: np.sqrt(cv2.Sobel(x.astype(np.float32), cv2.CV_32F, 1, 0) ** 2 + cv2.Sobel(x.astype(np.float32), cv2.CV_32F, 0, 1) ** 2); e1 = edge(G1) + 2 * edge((on * 90).astype(np.uint8)); tot = np.zeros((H, W, 2), np.float32)
+    for rad, lim in steps:
+        to = np.stack([mx, my], -1) + tot; wp = cv2.remap(a2.astype(np.float32), to[..., 0], to[..., 1], cv2.INTER_LINEAR, borderValue=(bg, bg, bg)); G2 = cv2.GaussianBlur(g(wp), (0, 0), 1.); fw = f1.calc(G1, G2, None); bw = f1.calc(G2, G1, None); back = cv2.remap(bw, mx + fw[..., 0], my + fw[..., 1], cv2.INTER_LINEAR); err = np.linalg.norm(fw + back, axis=-1); n_ = np.linalg.norm(fw, axis=-1)
+        w = np.minimum(e1, 60) * np.exp(-(err / 1.6) ** 2) * (n_ < lim) * np.minimum(edge(G2), 60) / 60; sw = cv2.GaussianBlur(w.astype(np.float32), (0, 0), rad) + 1e-3; tot += np.stack([cv2.GaussianBlur((w * fw[..., j]).astype(np.float32), (0, 0), rad) / sw for j in range(2)], -1)
+    return tot
 def project(C, hit, q, qn, view, drawing, log=print, save=None):
     """C: texture (first three channels colour); q, qn: place and normal of every filled dot in sculpt space (z up, front -y); drawing: RGBA cut-out the sculpt was made from"""
     im, Z, on, (k, c, W, H) = view; D = np.asarray(drawing).astype(np.float32); al = D[..., 3] > 200; ys, xs = np.nonzero(al); yy, xx = np.nonzero(on); s = (ys.max() - ys.min()) / (yy.max() - yy.min()); ox, oy = (xs.min() + xs.max()) / 2 - s * (xx.min() + xx.max()) / 2, ys.min() - s * yy.min()

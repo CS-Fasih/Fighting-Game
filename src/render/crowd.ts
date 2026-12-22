@@ -28,7 +28,7 @@ const cache = new Map<string, Promise<Baked>>();
 function bake(id: string): Promise<Baked> {
   let p = cache.get(id); if (p) return p;
   p = (async () => {
-    const m = await loadModel(id), g = m.geo[0], P = g.attributes.position.array as Float32Array, R = g.attributes.normal, J = g.attributes.skinIndex, K = g.attributes.skinWeight, n = P.length / 3, rows = Math.ceil(n / W), H = rows * N * LOOPS;
+    const m = await loadModel(id); m.bundle.holds++; const g = m.geo[0], P = g.attributes.position.array as Float32Array, R = g.attributes.normal, J = g.attributes.skinIndex, K = g.attributes.skinWeight, n = P.length / 3, rows = Math.ceil(n / W), H = rows * N * LOOPS;
     const pos = new Uint16Array(W * H * 4), nor = new Uint8Array(W * H * 4), rig = new Rig(m.meta), body = new Body(), pose = clonePose(BASE), q = new THREE.Matrix4(), M = new Float32Array(16 * rig.bones.length), toH = THREE.DataUtils.toHalfFloat;
     for (let l = 0; l < LOOPS; l++) for (let f = 0; f < N; f++) {
       solve(act(l, f / N, pose), body); body.fist[0] = body.fist[1] = l === 1 || l === 3 ? 1 : 0.2; rig.apply(body, 1); rig.root.updateMatrixWorld(true); rig.bones.forEach((b, i) => q.multiplyMatrices(b.matrixWorld, rig.skeleton.boneInverses[i]).toArray(M, i * 16));

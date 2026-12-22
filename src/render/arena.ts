@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadTexture } from './actor';
+import { loadTexture } from './assets';
 
 // Reads an arena that was modelled and lit in Blender (see tools/arenas) and turns it into meshes.
 
@@ -13,12 +13,12 @@ export interface ArenaFile {
   floor: { mat?: string; wet?: number; normal?: string; size?: number; tiles?: number }; extra: { steam?: [number, number, number][]; [k: string]: unknown };
 }
 export interface Mover { node: THREE.Object3D; base: THREE.Vector3; a: Record<string, any> }
-export interface Built { group: THREE.Group; mats: { m: THREE.MeshBasicMaterial; k: number }[]; floors: THREE.Mesh[]; movers: Mover[]; file: ArenaFile }
+export interface Built { group: THREE.Group; mats: { m: THREE.MeshBasicMaterial; k: number }[]; floors: THREE.Mesh[]; movers: Mover[]; file: ArenaFile; textures: THREE.Texture[] }
 
 export async function loadArena(id: string, base = import.meta.env.BASE_URL): Promise<Built> {
   const dir = `${base}assets/arenas/${id}/`; const [file, buf] = await Promise.all([fetch(dir + 'arena.json').then((r) => { if (!r.ok) throw new Error('no arena ' + id); return r.json() as Promise<ArenaFile>; }), fetch(dir + 'mesh.bin').then((r) => r.arrayBuffer())]);
-  const group = new THREE.Group(), mats: Built['mats'] = [], floors: THREE.Mesh[] = [], movers: Mover[] = []; const lm = await loadTexture(dir + 'light.webp', true); lm.channel = 1; lm.anisotropy = 1; lm.generateMipmaps = false; lm.minFilter = THREE.LinearFilter; lm.needsUpdate = true;
-  const tex = new Map<string, THREE.Texture>(); await Promise.all([...new Set(Object.values(file.mats).map((m) => m.file))].map(async (f) => { const t = await loadTexture(`${base}assets/surfaces/${f}`, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; tex.set(f, t); }));
+  const group = new THREE.Group(), mats: Built['mats'] = [], floors: THREE.Mesh[] = [], movers: Mover[] = []; const lm = await loadTexture(dir + 'light.webp', { channel: 1, mips: false });
+  const tex = new Map<string, THREE.Texture>(); await Promise.all([...new Set(Object.values(file.mats).map((m) => m.file))].map(async (f) => { tex.set(f, await loadTexture(`${base}assets/surfaces/${f}`, { wrap: true })); }));
   const nodes = file.groups.map((g) => { if (!g) return group; const n = new THREE.Group(); n.position.set(...g.pivot); group.add(n); movers.push({ node: n, base: n.position.clone(), a: g }); return n; });
   const made = new Map<string, THREE.MeshBasicMaterial>();
   for (const m of file.meshes) {
@@ -26,7 +26,7 @@ export async function loadArena(id: string, base = import.meta.env.BASE_URL): Pr
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, m.pos[0], m.pos[1]), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buf, m.uv[0], m.uv[1]), 2)); if (!d.emit) g.setAttribute('uv1', new THREE.BufferAttribute(new Uint16Array(buf, m.uv2[0], m.uv2[1]), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, m.index[0], m.index[1]), 1)); g.computeBoundingSphere();
     const o = new THREE.Mesh(g, mat); const gr = file.groups[m.group]; if (gr) { g.translate(-gr.pivot[0], -gr.pivot[1], -gr.pivot[2]); g.computeBoundingSphere(); } nodes[m.group].add(o); if (m.mat === file.floor.mat && !gr) floors.push(o);
   }
-  return { group, mats, floors, movers, file };
+  return { group, mats, floors, movers, file, textures: [lm, ...tex.values()] };
 }
 
 /** everything that moves by itself: fans, swinging signs, gears, passing trains */

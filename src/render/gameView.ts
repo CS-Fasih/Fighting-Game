@@ -7,6 +7,8 @@ import { INTRO_FIRST } from '../sim/engine';
 import { FighterView } from './fighterView';
 import { Fx, Spectacle } from './fx';
 import { loadModel, loadTint, setLight, type ModelAsset } from './actor';
+import { begin } from './assets';
+import { guess, setMemory, type Quality } from './device';
 import { loadMotions } from './motion';
 import { modelId } from './models';
 import { Sun } from './sun';
@@ -14,7 +16,7 @@ import { Tile, Trail } from './particles';
 import { loadStage, type Stage } from './stage';
 import { light } from './shade';
 
-export type Quality = 'low' | 'medium' | 'high';
+export type { Quality };
 /** what a fighter wears: another outfit (model), recoloured clothes (tint) or solid gold */
 export interface Look3D { model?: string; tint?: string; gold?: boolean; }
 
@@ -32,17 +34,22 @@ export class GameView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
     const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor(0x0a0718); this.scene.add(this.fx.group, this.show.group, this.sun.group); this.resize();
   }
-  setQuality(q: Quality) { this.quality = q; this.scale = 1; this.resize(); this.sun.quality(q); setLight(q !== 'high'); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; }
+  /** 'auto' picks a level by the graphics chip and goes down a step when the game still runs slowly */
+  setQuality(want: Quality | 'auto') { this.auto = want === 'auto'; if (want === 'auto') { this.best ??= guess(this.renderer); want = this.best; } setMemory(want); this.use(want); }
+  get level() { return this.quality; }
+  private auto = false; private best: Quality | null = null;
+  private use(q: Quality) { this.quality = q; this.scale = 1; this.slow = 0; this.resize(); this.sun.quality(q); setLight(q !== 'high'); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; }
   resize() {
-    const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.15 : 0.8;
+    const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.4 : 0.95;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value); this.stage?.mirror?.size(this.quality === 'high' ? 320 : 160, w / h);
   }
   async load(cfg: MatchCfg, looks: Look3D[] = []) {
-    this.unload();
+    this.unload(); const done = begin(); try {
     const [stage, , ...as] = await Promise.all([loadStage(cfg.stage), loadMotions(), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const l = looks[i], a = await loadModel(modelId(l?.model ?? ROSTER[c].id)); return { a, t: l?.tint ? await loadTint(a.meta.id, l.tint) : undefined, g: l?.gold }; })]);
     this.stage = stage as Stage; this.scene.add(this.stage.group); this.sun.setup(this.stage, this.renderer, this.scene);
     cfg.chars.forEach((c, i) => { const e = as[i] as { a: ModelAsset; t?: (THREE.Texture | undefined)[]; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
-    this.setQuality(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
+    this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
+    } finally { done(); }
   }
   unload() { this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
 
@@ -124,7 +131,9 @@ export class GameView {
     if (this.stage) { this.stage.setDark(Math.max(this.dark, s.stopT > 0 ? 0.7 : 0), 1); this.stage.update(this.time, dt, s.f / BEAT); } light.uRimPow.value = 1 + this.dark * 0.8; if (this.stage) this.sun.follow(this.look.x, this.dark, this.stage);
     this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.fx.parts.update(dt); this.scene.fog = this.stage?.fog ?? null; if (this.quality !== 'low' && this.stage?.mirror) this.stage.reflect(this.renderer, this.scene, this.camera, this.noMirror()); this.renderer.render(this.scene, this.camera);
     // keep the frame rate up on weaker phones by trading resolution
-    if (dt > 0.0215) { if (++this.slow > 80 && this.scale > 0.55) { this.scale *= 0.86; this.slow = 0; this.resize(); } } else if (this.slow > 0) this.slow -= 0.5;
+    if (dt > 0.0215) {
+      if (++this.slow > 80) { this.slow = 0; if (this.scale > 0.7) { this.scale *= 0.86; this.resize(); } else if (this.auto && this.quality !== 'low') { this.best = this.quality === 'high' ? 'medium' : 'low'; this.use(this.best); } else if (this.scale > 0.55) { this.scale *= 0.86; this.resize(); } }
+    } else if (this.slow > 0) this.slow -= 0.5;
   }
   private noMirror(): THREE.Object3D[] { const h = this.hideList; h.length = 0; for (const v of this.views) if (v) h.push(v.shadow, ...v.model.lines); return h; }
   private hideList: THREE.Object3D[] = [];
