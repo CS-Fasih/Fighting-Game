@@ -21,13 +21,26 @@ Every fighter is a complete 3D model with a skeleton, soft skin and a moving fac
 3. **Head.** `makehead.sh NAME` does the same for the portrait at higher detail, fits the head to the body, cuts the lips open, adds mouth, teeth and tongue and creates the expressions `shut`, `angry`, `open`, `teeth`, `smile` and `sad`.
 4. Add the name to `MODELS` in `src/render/models.ts`.
 
-`redo.sh NAME HEIGHT` repeats everything after the sculpting. `makefan.sh` makes the small spectators.
+`redo.sh NAME HEIGHT` repeats everything after the sculpting, `headonly.sh NAME` only the head. `makefan.sh` makes the small spectators.
+
+What to look at when something is wrong:
+
+| Picture or program | Shows |
+|---|---|
+| `mend.jpg` | red and green spots: dents and pinholes of the sculpt that were closed and painted like the drawing |
+| `match.jpg` | how well the drawing lies on the model |
+| `chkw.py NAME` | counts points near hands and feet that hang on the wrong bone; every number should be 0 |
+| `tint.py NAME` | makes the recoloured outfits; the colour rules are at the top of the file |
+
+`npm test` also checks that every fighter and arena is complete. `RELEASE=1 npm test` fails while anything is missing.
 
 Then the fighter needs an entry in `src/sim/roster.ts`, a stance and victory pose in `src/render/looks.ts`, a portrait (`art/portraits`, green background, then `tools/art/portraits.py`), a voice in `tools/audio/lines.ts`, an ending in `src/ui/endings.ts` and a price in `src/meta/economy.ts`. The computer opponent learns the new moves by itself. Online, both players need the same version: raise `PROTOCOL` in `src/net/protocol.ts` whenever fighters, moves or rules change.
 
 ## Moves
 
 Recorded moves come from the free CMU motion capture library. `tools/motion/table.py` lists which part of which recording is used, `build.py` converts them into `public/assets/motions.bin`. `src/render/moves.ts` says which recording plays for which attack. Attacks nobody ever recorded, such as swinging a frozen tuna, are written by hand in `src/render/clips.ts`.
+
+Hand tools are modelled in `src/render/props.ts`, the big things of the super moves and everything that is thrown or placed in `src/render/showpieces.ts`.
 
 ## Places
 
@@ -44,6 +57,8 @@ With `npm run dev` running:
 | `/dev/looks.html` | stances and poses of everyone |
 | `/dev/moves.html?a=0&b=1` | every move of fighter 0 against fighter 1 |
 | `/dev/fight.html?a=0&b=1&stage=3` | a computer fight as a contact sheet |
+| `/dev/show.html`, `/dev/show.html?small=1` | all big and small props |
+| `/dev/poster.html?who=joule:0:0:win0` | a fighter on a clear background |
 
 ## Sound
 
@@ -53,4 +68,4 @@ With `npm run dev` running:
 
 ## Pictures
 
-`tools/art/logo.py` draws the logo, `store.mjs` the icon and banner, `android_icons.py` the launcher icons, `sunrise.py` the ending, `screens.mjs` the store screenshots.
+`tools/art/logo.py` draws the logo, `store.mjs` the icon and banner from the 3D models (needs `npm run dev`), `android_icons.py` the launcher icons, `sunrise.py` the ending, `screens.mjs` the store screenshots.
