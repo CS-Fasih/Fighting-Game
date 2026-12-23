@@ -1,12 +1,14 @@
 from common import *
 def build():
     K = Kit('gym', 43); basics(K); m = K.mat; r = K.rng
-    m('floor', 'WoodFloor040', '#ffe6c0', 2.6, rough=.35); m('mat1', 'PaintedPlaster017', '#2f6fd8', 1.6); m('mat2', 'PaintedPlaster017', '#e0483a', 1.6); m('wallw', 'Bricks060', '#ffffff', 2.4); m('wallt', 'PaintedPlaster017', '#2f8f9a', 3); m('leather', 'Fabric061', '#c83a2a', 1.); m('leatherb', 'Fabric061', '#2a2a34', 1.); m('ceil', 'PaintedPlaster017', '#e4e4ea', 3); m('tubeL', None, '#f4fbff', emit=7.); m('ropeR', None, '#e0402c'); m('ropeW', None, '#f2efe6'); m('ropeB', None, '#2f6fe0'); m('cork', 'Cardboard004', '#d8a468', 1.); leafmat(K)
+    m('floor', 'WoodFloor040', '#ffe6c0', 2.6, rough=.35); m('mat1', 'PaintedPlaster017', '#2f6fd8', 1.6); m('mat2', 'PaintedPlaster017', '#e0483a', 1.6); m('wallw', 'Bricks060', '#cfcbd8', 2.4); m('wallt', 'PaintedPlaster017', '#2f8f9a', 3); m('leather', 'Fabric061', '#c83a2a', 1.); m('leatherb', 'Fabric061', '#2a2a34', 1.); m('ceil', 'PaintedPlaster017', '#c4c4d2', 3); m('tubeL', None, '#f4fbff', emit=7.); m('ropeR', None, '#e0402c'); m('ropeW', None, '#f2efe6'); m('ropeB', None, '#2f6fe0'); m('cork', 'Cardboard004', '#d8a468', 1.); leafmat(K)
     LC = {'lk0': '#e8772a', 'lk1': '#2fa89a', 'lk2': '#f2c230', 'lk3': '#d8447a', 'lk4': '#4a78d8'}; [m(k, 'PaintedPlaster017', v, 2.) for k, v in LC.items()]
-    K.sky = dict(top='#8fc8f0', mid='#c8e6f8', low='#fff0d8', ambient='#c8d8f0', power=1.0, stars=0, sun=[.3, .5, -.8], clouds=1); K.fog = dict(color='#dfe6ee', near=26, far=90); K.floor = dict(mat='floor', wet=.45, size=2.6)
+    K.sky = dict(top='#0a0f30', mid='#2a2c70', low='#8a4a86', ambient='#6a70b8', power=.7, stars=1., moon=[.05, .3, -.95, .07], clouds=.4); K.fog = dict(color='#1c2048', near=26, far=120); K.floor = dict(mat='floor', wet=.45, size=2.6)
     K.plane('floor', -17, 17, -9, 9)
+    rooms(K, cols=3, rows=3, seed=4)                                            # the city behind the windows
+    for i, (x, z, w, h) in enumerate(((-34, -44, 11, 13), (-23, -40, 9, 17), (-13, -46, 10, 12), (-3.5, -42, 8, 15), (5.5, -48, 9, 19), (15, -42, 10, 13), (25, -46, 11, 18), (36, -42, 10, 12))): tower(K, x, z, w, 6, h, i % 5, lit=1.7)
     for ix in range(6):
-        for iz in range(2): K.box('mat1' if (ix + iz) % 2 else 'mat2', 1.92, .035, 1.92, -4.85 + 1.94 * ix, 0, -.95 + 1.94 * iz - .0, bevel=.012)
+        for iz in range(2): K.box('mat1' if (ix + iz) % 2 else 'mat2', 1.92, .035, 1.92, -4.85 + 1.94 * ix, -.031, -.95 + 1.94 * iz, bevel=.006)      # sunk in: the shadows lie 6 mm above the floor
     H = [(-9.2, 2.0, 3.0, 1.9), (9.2, 2.0, 3.0, 1.9), (0, 2.4, 4.2, 1.6)]; K.wall('wallw', 32, 6.4, 0, 0, -8, holes=H); K.box('wallt', 32, 1.15, .06, 0, 0, -7.98); K.box('lk0', 32, .07, .08, 0, 1.15, -7.97)
     for h in H: K.quad('glassp', (h[0] - h[2] / 2, h[1], -8.4), (h[0] + h[2] / 2, h[1], -8.4), (h[0] + h[2] / 2, h[1] + h[3], -8.4), (h[0] - h[2] / 2, h[1] + h[3], -8.4)) if False else None; [K.box('acwhite', .06, h[3], .08, h[0] + h[2] * (q - .5), h[1], -8.1) for q in (0, .25, .5, .75, 1)]; [K.box('acwhite', h[2] + .1, .06, .08, h[0], h[1] + h[3] * q, -8.1) for q in (0, .5, 1)]; [K.box('ceil', h[2] + .1, .012, .1, h[0], h[1] + h[3] - .05 - .075 * k, -7.9) for k in range(9 if h[0] else 6)]; K.light('area', (h[0], h[1] + .9, -7.7), '#fff4dc', 260, w=h[2], h=1.6, to=(h[0] * .6, 0, -1))
     # lockers
@@ -36,9 +38,9 @@ def build():
     # ceiling
     K.quad('ceil', (-17, 6.4, -8), (17, 6.4, -8), (17, 6.4, 5), (-17, 6.4, 5))
     for x in (-9, -3, 3, 9):
-        for z in (-5.2, -1.2): K.box('steel', 2.6, .08, .5, x, 5.8, z, bevel=.02); [K.box('tubeL', 2.4, .04, .07, x, 5.77, z + q) for q in (-.13, .13)]; [K.tube('steel', [(x + q, 5.88, z), (x + q, 6.4, z)], .008, 3) for q in (-1, 1)]; K.light('area', (x, 5.7, z), '#f4faff', 210, w=2.4, h=.4, to=(x, 0, z))
+        for z in (-5.2, -1.2): K.box('steel', 2.6, .08, .5, x, 5.8, z, bevel=.02); [K.box('tubeL', 2.4, .04, .07, x, 5.77, z + q) for q in (-.13, .13)]; [K.tube('steel', [(x + q, 5.88, z), (x + q, 6.4, z)], .008, 3) for q in (-1, 1)]; K.light('area', (x, 5.7, z), '#fff0dc', 105, w=2.4, h=.4, to=(x, 0, z))
     truss(K, 'dark', -16, 16, 5.4, -4.6, .5, 1., .03); fan(K, 'cf', .7, 0, 5.5, -3.6, 'dark', 5, 4.) if False else None
     for s in (-1, 1): K.quad('wallw', *(((-15, 0, 6), (-15, 0, -8), (-15, 6.4, -8), (-15, 6.4, 6)) if s < 0 else ((15, 0, -8), (15, 0, 6), (15, 6.4, 6), (15, 6.4, -8))))
-    K.light('area', (0, 5.6, 4.8), '#ffffff', 330, w=12, h=2, to=(0, 0, 0)); K.light('area', (-10, 4, 4), '#ff9a50', 80, w=2, h=2, to=(-4, 0, 0)); K.light('area', (10, 4, 4), '#50b8ff', 90, w=2, h=2, to=(4, 0, 0))
+    K.light('area', (0, 5.6, 4.8), '#fff0e0', 170, w=12, h=2, to=(0, 0, 0)); K.light('area', (-10, 4, 4), '#ff8a40', 190, w=2, h=2, to=(-4, 0, 0)); K.light('area', (10, 4, 4), '#4aa8ff', 200, w=2, h=2, to=(4, 0, 0))
     for x, z in ((-2.6, -5.6), (-1.7, -6.1), (1.0, -6.3), (2.0, -5.8), (3.4, -5.7), (6.9, -5.4), (-7.0, -4.9), (4.4, -6.2)): K.people((x, 0, z), r.uniform(-16, 16))
     return K

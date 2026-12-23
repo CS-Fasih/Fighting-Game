@@ -19,10 +19,10 @@ export const STAGES: StageDef[] = [
   { id: 'sorting', name: 'Sorting Hub', wet: 0.5, light: L([-0.35, 0.85, 0.55], 0xfff0d6, 0x5f8f98, 0x6b5436, 0xffa040, 0x30e0d8), air: 'dust', airColor: 0xffe0a8 },
   { id: 'fish', name: '4 AM Fish Market', wet: 1, light: L([-0.45, 0.8, 0.5], 0xffecca, 0x4b78c0, 0x33486a, 0xffa53a, 0x6fc8ff), air: 'mist', airColor: 0x9fc0e8 },
   { id: 'doors', name: 'Hall of Doors', wet: 0.35, light: L([0.3, 0.8, 0.6], 0xfff0c4, 0x4c7a70, 0x5c4526, 0xffb52e, 0x38d49a), air: 'dust', airColor: 0xffe09a },
-  { id: 'flowers', name: 'Flower Market', wet: 0.6, light: L([0.25, 0.9, 0.55], 0xf8ffe8, 0x6fae98, 0x4a6a44, 0xff7ab8, 0x7df0a0), air: 'petals', airColor: 0xff9ac8 },
+  { id: 'flowers', name: 'Flower Market', wet: 0.6, light: L([0.25, 0.9, 0.55], 0xfff2dc, 0x5a64b8, 0x3f5a48, 0xff7ab8, 0x7df0a0), air: 'petals', airColor: 0xff9ac8 },
   { id: 'cemetery', name: 'Cemetery Hill', wet: 0.12, light: L([0.4, 0.75, 0.5], 0xdcecff, 0x4766a8, 0x2c4a48, 0xffb04a, 0x86ffb0), air: 'mist', airColor: 0x7dffb8 },
   { id: 'clocktower', name: 'Midnight Clocktower', wet: 0.7, light: L([0.05, 0.75, 0.65], 0xfff0c8, 0x4a58b8, 0x6a5228, 0xffc24a, 0x5a8cff), air: 'embers', airColor: 0xffd75e },
-  { id: 'gym', name: 'Break Room', wet: 0.2, light: L([-0.35, 0.85, 0.55], 0xffffff, 0x8088c0, 0x6a5a50, 0xff8a3a, 0x4fc0ff) },
+  { id: 'gym', name: 'Break Room', wet: 0.2, light: L([-0.35, 0.85, 0.55], 0xfff0d8, 0x6a70b8, 0x6a5248, 0xff8a3a, 0x4fc0ff) },
 ];
 
 /** A place to fight in. */
