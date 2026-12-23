@@ -97,6 +97,7 @@ export class Trail {
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(color) } }, vertexShader: 'attribute vec2 d;varying vec2 v;void main(){v=d;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 c;varying vec2 v;void main(){float e=smoothstep(0.,.25,v.y)*v.x;float hot=smoothstep(.62,.95,v.y);gl_FragColor=vec4(mix(c,vec3(1.),hot*.85)*e*(.45+.75*v.y),1.);}' }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; for (let i = 0; i < this.L; i++) { this.a.push(new THREE.Vector3()); this.b.push(new THREE.Vector3()); this.al.push(0); }
   }
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); }
   push(tip: THREE.Vector3, mid: THREE.Vector3, on: boolean, dt: number) {
     const last = this.a[0]; if (on && this.al[0] <= 0) for (let i = 0; i < this.L; i++) { this.a[i].copy(tip); this.b[i].copy(mid); this.al[i] = 0; }
     // a swing draws a wide ribbon; a straight thrust moves along the arm itself and gets only a hint of one

@@ -98,6 +98,10 @@ export function softGlow(): THREE.Texture {
   const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.55)'); g.addColorStop(0.6, 'rgba(255,255,255,.14)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, s, s); glowTex = new THREE.CanvasTexture(cv); return glowTex;
 }
+/** gives back the graphics memory of something that was made on the spot. Materials stay, because their programs are shared */
+export function free(o: THREE.Object3D) {
+  o.removeFromParent(); o.traverse((c) => { const m = c as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const t = (m.material as THREE.MeshBasicMaterial).map as THREE.CanvasTexture | null | undefined; if (t?.isCanvasTexture) t.dispose(); });
+}
 export function glowSprite(color: THREE.ColorRepresentation, size: number, opacity = 1): THREE.Sprite {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softGlow(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(size); return sp;
 }

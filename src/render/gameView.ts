@@ -8,7 +8,7 @@ import { FighterView } from './fighterView';
 import { Debris } from './debris';
 import { Fx, Spectacle } from './fx';
 import { loadModel, loadTint, setLight, type ModelAsset } from './actor';
-import { begin, prime } from './assets';
+import { begin, breathe, prime } from './assets';
 import { guess, setMemory, type Quality } from './device';
 import { loadMotions } from './motion';
 import { modelId } from './models';
@@ -54,10 +54,11 @@ export class GameView {
     this.stage = stage as Stage; this.scene.add(this.stage.group); this.sun.setup(this.stage, this.renderer, this.scene);
     cfg.chars.forEach((c, i) => { const e = as[i] as { a: ModelAsset; t?: (THREE.Texture | undefined)[]; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
     this.fx.wet = this.stage.def.wet >= 1; this.debris = new Debris(this.stage.def.id); this.scene.add(this.debris.group);
-    this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
+    this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0;
+    const ids = cfg.chars.filter((c) => c >= 0).map((c) => ROSTER[c].id); for (const id of ids) { this.fx.stock([id]); this.show.prepare([id]); await breathe(); } this.fx.lay(true); this.show.lay(true); this.renderer.compile(this.scene, this.camera); this.fx.lay(false); this.show.lay(false);
     } finally { done(); }
   }
-  unload() { this.film = null; this.party = 0; this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.debris?.dispose(); this.debris = null; this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
+  unload() { this.film = null; this.party = 0; this.stage?.dispose(); this.stage = null; this.fx.empty(); this.show.empty(); this.debris?.dispose(); this.debris = null; this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.dispose(); }); this.views = [null, null, null, null]; this.trails = []; }
 
   /** effects for things that just happened */
   events(evs: GameEvent[], s: Match) {

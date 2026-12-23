@@ -3,7 +3,7 @@ import * as SP from './showpieces';
 import { M, type Obj } from '../sim/types';
 import { Ob } from '../sim/kit';
 import { Particles, Tile as T } from './particles';
-import { PROPS, glowSprite, propMesh } from './props';
+import { PROPS, glowSprite, propMesh, free } from './props';
 import { light } from './shade';
 
 const rnd = (a = 1, b?: number) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -65,8 +65,8 @@ export class Fx {
   }
   objects(list: Obj[], alpha: number, time: number, dt: number, prevX: Map<number, number>) {
     list.forEach((q, i) => {
-      let e = this.objs.get(i); if (q.life <= 0) { if (e) { e.g.removeFromParent(); this.objs.delete(i); } return; }
-      if (q.k === Ob.Blast || q.k === Ob.Splash) return; if (e && (e.k !== q.k || q.t < e.t)) { e.g.removeFromParent(); this.objs.delete(i); e = undefined; } if (!e) { e = { k: q.k, g: this.build(q.k), t: q.t }; this.objs.set(i, e); this.group.add(e.g); }
+      let e = this.objs.get(i); if (q.life <= 0) { if (e) { this.give(e); this.objs.delete(i); } return; }
+      if (q.k === Ob.Blast || q.k === Ob.Splash) return; if (e && (e.k !== q.k || q.t < e.t)) { this.give(e); this.objs.delete(i); e = undefined; } if (!e) { e = { k: q.k, g: this.take(q.k), t: q.t }; this.objs.set(i, e); this.group.add(e.g); }
       e.t = q.t; const x = (q.x + q.vx * (alpha - 1)) / M, y = (q.y + q.vy * (alpha - 1)) / M, dir = q.vx ? Math.sign(q.vx) : q.st, t = q.t + alpha; e.g.position.set(x, y, 0.05); const born = Math.min(1, t / 7), die = Math.min(1, q.life / 8); const grd = q.k === Ob.Ice || q.k === Ob.Soup || q.k === Ob.Vines || q.k === Ob.Sign || q.k === Ob.Speaker; e.g.scale.setScalar(grd ? born * (0.3 + 0.7 * die) : 1);
       for (const c of e.g.children) {
         if (c.name === 'spin') { c.rotation.set(time * 9, time * 13, 0); } else if (c.name === 'pulse') c.scale.setScalar(0.8 + 0.3 * Math.sin(time * 30)); else if (c.name === 'wob') c.scale.set(1 + 0.08 * Math.sin(time * 6), 1 + 0.08 * Math.cos(time * 6), 1); else if (c.name === 'tumble') { if (q.vx || q.y > 0) c.rotation.z = -dir * t * 0.16; else { c.rotation.z = 0; c.scale.setScalar(1 + 0.12 * Math.sin(t * 0.8 + t * t * 0.004)); } } else if (c.name === 'fuse') (c as THREE.Sprite).material.opacity = q.life < 40 ? 0.5 + 0.5 * Math.sin(t) : 0;
@@ -77,10 +77,21 @@ export class Fx {
       if (q.k === Ob.Thorn && Math.random() < 0.3) this.parts.add({ x, y, s0: 0.12, s1: 0.03, life: 0.3, tile: T.petal, color: 0xff7ab8, add: 0, g: 3 });
       if (q.k === Ob.Shock && Math.random() < 0.7) this.dust(x, 1, -dir, 0.8);
     });
-    for (const [i, e] of this.objs) if (i >= list.length) { e.g.removeFromParent(); this.objs.delete(i); } void prevX;
+    for (const [i, e] of this.objs) if (i >= list.length) { this.give(e); this.objs.delete(i); } void prevX;
   }
-  clear() { for (const [, e] of this.objs) e.g.removeFromParent(); this.objs.clear(); }
+  clear() { for (const [, e] of this.objs) this.give(e); this.objs.clear(); }
+  // things that fly around are made while the fight loads and used again and again
+  private pool = new Map<number, THREE.Group[]>();
+  private take(k: number) { const g = this.pool.get(k)?.pop() ?? this.build(k); g.visible = true; return g; }
+  private give(e: { k: number; g: THREE.Group }) { e.g.removeFromParent(); const l = this.pool.get(e.k); if (l) l.push(e.g); else this.pool.set(e.k, [e.g]); }
+  stock(ids: string[]) { for (const id of ids) for (const k of THROWS[id] ?? []) if (!this.pool.get(k)?.length) this.give({ k, g: this.build(k) }); }
+  /** puts everything into the scene, unseen, so that the graphics chip can prepare for it */
+  lay(on: boolean) { for (const l of this.pool.values()) for (const g of l) if (on) { g.visible = false; this.group.add(g); } else g.removeFromParent(); }
+  empty() { this.clear(); for (const l of this.pool.values()) l.forEach(free); this.pool.clear(); }
 }
+
+/** what each fighter throws or leaves on the floor */
+const THROWS: Record<string, number[]> = { joule: [Ob.Bolt], broth: [Ob.Soup], terminus: [Ob.Shock], suds: [Ob.Bubble, Ob.Sign], sameday: [Ob.Parcel], lullaby: [Ob.Wave, Ob.Speaker, Ob.Pulse], brine: [Ob.Ice], latch: [Ob.Door], bramble: [Ob.Pollen, Ob.Thorn, Ob.Vines], dirtnap: [Ob.Ghost, Ob.Hand], curfew: [Ob.Clock] };
 
 // ------------------------------------------------------------------------------------------------ finishers
 /** One set piece per fighter, driven by the frame counter of the finisher */
@@ -88,8 +99,14 @@ const group3 = (o: THREE.Object3D, k: number) => { const g = new THREE.Group(); 
 export class Spectacle {
   readonly group = new THREE.Group(); private id = ''; private parts: THREE.Object3D[] = []; private fired = 0;
   constructor(private fx: Fx) { this.group.visible = false; }
-  start(id: string) {
-    this.stop(); this.id = id; this.fired = 0; this.group.visible = true; const add = <T extends THREE.Object3D>(o: T) => (this.group.add(o), this.parts.push(o), o);
+  private kit = new Map<string, THREE.Object3D[]>();
+  /** builds the props of these fighters before the fight starts */
+  prepare(ids: string[]) { for (const id of ids) if (!this.kit.has(id)) { this.start(id); this.stop(); } }
+  lay(on: boolean) { for (const l of this.kit.values()) for (const o of l) if (on) this.group.add(o); else o.removeFromParent(); }
+  empty() { this.stop(); for (const l of this.kit.values()) l.forEach(free); this.kit.clear(); }
+  start(id: string) { this.stop(); this.id = id; this.fired = 0; this.group.visible = true; const ready = this.kit.get(id); if (ready) { this.parts = ready; for (const o of ready) this.group.add(o); } else { this.make(id); this.kit.set(id, this.parts); } }
+  private make(id: string) {
+    const add = <T extends THREE.Object3D>(o: T) => (this.group.add(o), this.parts.push(o), o);
     const text = (t: string, font: string, c: string, glow: string, w = 1024, h = 320) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d')!; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = glow; for (const b of [60, 34, 16]) { g.shadowBlur = b; g.fillStyle = c; g.fillText(t, w / 2, h / 2); } return new THREE.Mesh(new THREE.PlaneGeometry(w / 180, h / 180), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); };
     if (id === 'joule') { add(text('OPEN', '190px BungeeInline', '#ffd0ec', '#ff3fa4')).position.set(0, 2.4, -1.6); add(text('ALL NIGHT', '120px BungeeInline', '#ffe6c8', '#ff7a1a')).position.set(0, 1.5, -1.6); add(SP.signBoard(5.2, 2.3, 0xff3fa4, 0xffa23a)).position.set(0, 1.98, -1.74); }
     else if (id === 'broth') add(SP.bigBowl());
@@ -124,6 +141,6 @@ export class Spectacle {
     else if (id === 'suds') { const w = p[0] as THREE.Mesh, u = (w.material as THREE.ShaderMaterial).uniforms; u.a.value = io(t / 0.12) * (1 - io((t - 0.86) / 0.14)); w.position.set(x + face * (-8 + 13 * t), 0, 0.1); w.scale.set(face, 0.82 + 0.1 * Math.sin(time * 4), 1); if (Math.random() < 0.5) this.fx.icon(w.position.x + (Math.random() - 0.5) * 3, 0.4 + Math.random() * 1.8, T.bubble, 0xcdf2ff, 0.4, 2, 1); }
     void dt;
   }
-  stop() { for (const o of this.parts) { o.removeFromParent(); o.traverse((c) => { const m = c as THREE.Mesh; m.geometry?.dispose?.(); }); } this.parts = []; this.id = ''; this.group.visible = false; }
+  stop() { for (const o of this.parts) o.removeFromParent(); this.parts = []; this.id = ''; this.group.visible = false; }
   get active() { return this.id !== ''; }
 }

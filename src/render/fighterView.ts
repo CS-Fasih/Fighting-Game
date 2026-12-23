@@ -9,7 +9,7 @@ import { LOOKS, type Look } from './looks';
 import { hasMotion, motionInfo, sampleFrame } from './motion';
 import { take } from './moves';
 import { BASE, clonePose, lerpPose, setPose, type Pose, type PosePart } from './pose';
-import { PROPS, glowSprite, neonCoil } from './props';
+import { PROPS, glowSprite, neonCoil, free } from './props';
 import { light } from './shade';
 import { ALL, ARM_LEAD, ARM_REAR, B, Body, UPPER } from './skeleton';
 import { solve } from './solve';
@@ -51,7 +51,7 @@ export class FighterView {
   }
   /** things a fighter always has on */
   private wear(id: string, J: ModelAsset['meta']['joints']) {
-    const rig = this.model.rig, on = (bone: string, o: THREE.Object3D) => rig.bones[rig.id(bone)].add(o), at = (n: string) => new THREE.Vector3(...J[n]);
+    const rig = this.model.rig, on = (bone: string, o: THREE.Object3D) => { this.own.push(o); rig.bones[rig.id(bone)].add(o); }, at = (n: string) => new THREE.Vector3(...J[n]);
     if (id === 'joule') for (const S of ['L', 'R'] as const) { const a = at('fore' + S), b = at('hand' + S), col = S === 'L' ? 0xff7a1a : 0xff3fa4; const g = neonCoil(col, 0.13, 0.05); g.quaternion.setFromUnitVectors(Y, b.clone().sub(a).normalize()); g.position.copy(b.sub(a).multiplyScalar(0.8)); const s = glowSprite(col, 0.42, 0.45); g.add(s); g.userData.sprite = s; on('fore' + S, g); this.coils.push(g); }
     if (id === 'lullaby') { const top = J.top[1] - J.head[1], h = PROPS.headphones(); h.position.set(0, top * 0.42, 0); h.scale.setScalar(top * 3.6); on('head', h); for (const x of [-0.2, 0.2]) { const s = glowSprite(0x5ef2ff, 0.3, 0.5); s.position.set(x, 0, 0); h.add(s); this.cups.push(s); } }
     if (id === 'broth') { this.wokBack = PROPS.wok(); this.wokBack.position.set(0, 0.02, -0.34); this.wokBack.rotation.y = Math.PI; on('chest', this.wokBack); }
@@ -111,7 +111,7 @@ export class FighterView {
   /** the winner looks at the player, not at their own shoes */
   private meetEye(o: Body, k: number) { for (const [i, t] of [[B.neck, k * 0.5], [B.head, k]] as const) { const n = i * 4; qa.set(o.q[n], o.q[n + 1], o.q[n + 2], o.q[n + 3]).slerp(qb.set(-0.02, 0.07, 0, 1).normalize(), t); o.q[n] = qa.x; o.q[n + 1] = qa.y; o.q[n + 2] = qa.z; o.q[n + 3] = qa.w; } }
 
-  private setTool(name: string) { if (name === this.toolName) return; if (this.tool) this.tool.visible = false; this.toolName = name; this.tool = null; if (name && PROPS[name]) { this.tool = this.toolCache[name] ??= PROPS[name](); if (!this.tool.parent) this.group.add(this.tool); this.tool.visible = true; } }
+  private setTool(name: string) { if (name === this.toolName) return; if (this.tool) this.tool.visible = false; this.toolName = name; this.tool = null; if (name && PROPS[name]) { if (!this.toolCache[name]) this.own.push((this.toolCache[name] = PROPS[name]())); this.tool = this.toolCache[name]; if (!this.tool.parent) this.group.add(this.tool); this.tool.visible = true; } }
 
   /** what the body should do right now; returns a key that changes whenever a new action starts */
   private act(s: Match, f: Fighter, o: Fighter, a: number): string {
@@ -256,7 +256,9 @@ export class FighterView {
     this.cur.mix(this.cur, this.goal, Math.min(1, dt * 8)); this.model.rig.apply(this.cur, face, dt); this.setTool(tool); this.group.updateMatrixWorld(true); this.readTips(face); if (this.tool) this.placeTool(face, this.tips); this.mood = 'proud'; this.expression(dt); this.shadow.visible = true; this.shadow.position.set(this.group.position.x, this.group.position.y + 0.012, this.group.position.z);
   }
   snap() { this.cur.copy(this.goal); this.blend = 1; this.model.rig.settle(); }
-  dispose() { this.shadow.removeFromParent(); this.group.removeFromParent(); this.model.dispose(); }
+  dispose() { this.shadow.removeFromParent(); this.shadow.geometry.dispose(); this.group.removeFromParent(); this.own.forEach(free); this.model.dispose(); }
+  /** tools and trinkets made for this fighter */
+  private own: THREE.Object3D[] = [];
 }
 
 const bump = (k: number, at: number, end: number) => (k < at ? io(clamp01(1 - (at - k) / 4)) : 1 - io(clamp01((k - end) / 6))); const clampA = (v: number, m: number) => (v < -m ? -m : v > m ? m : v);

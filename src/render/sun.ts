@@ -10,7 +10,7 @@ export class Sun {
   quality(q: Quality) { this.key.castShadow = q !== 'low'; const n = q === 'high' ? 2048 : 1024; if (this.key.shadow.mapSize.x !== n) { this.key.shadow.mapSize.set(n, n); this.key.shadow.map?.dispose(); this.key.shadow.map = null; } }
   setup(st: Stage, r: THREE.WebGLRenderer, scene: THREE.Scene) {
     const d = st.def.light; light.uKey.value.set(...d.dir).normalize(); light.uRimL.value.set(d.rimL); light.uRimR.value.set(d.rimR); this.key.color.set(d.key); this.base = { key: d.keyPow, sky: d.skyPow, env: d.env ?? 0.7 }; this.sky.color.set(d.sky); this.sky.groundColor.set(d.ground);
-    this.env?.dispose(); const p = new THREE.PMREMGenerator(r); this.env = p.fromScene(room(d), 0.05, 0.1, 30); scene.environment = this.env.texture; scene.environmentIntensity = this.base.env; p.dispose(); this.follow(0, 0, st);
+    this.env?.dispose(); const p = new THREE.PMREMGenerator(r); const around = room(d); this.env = p.fromScene(around, 0.05, 0.1, 30); around.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); scene.environment = this.env.texture; scene.environmentIntensity = this.base.env; p.dispose(); this.follow(0, 0, st);
   }
   follow(x: number, dark: number, st: Stage) { const k = this.key, d = light.uKey.value; k.target.position.set(x, 0.9, 0); k.position.set(x + d.x * 8, 0.9 + d.y * 8, d.z * 8); k.target.updateMatrixWorld(); const f = 1 + st.flashNow * 1.4; k.intensity = this.base.key * (1 - dark * 0.15) * f; this.sky.intensity = this.base.sky * (1 - dark * 0.55) * f; }
   /** warmer lamps while the sun comes up */
