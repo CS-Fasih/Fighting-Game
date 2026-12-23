@@ -36,11 +36,14 @@ export class Stage {
     if (built.floors.length && (f.floor.wet ?? 0) > 0.05) { this.mirror = new Mirror(built.floors, f.floor.wet!, normal ?? null, f.floor.size ?? 2); this.mats = [...this.mats.filter((x) => !built.floors.some((q) => q.material === x.m)), ...built.floors.map((q) => ({ m: q.material as THREE.MeshBasicMaterial, k: 1 }))]; }
   }
   add(m: THREE.Mesh) { this.group.add(m); if (m.material instanceof THREE.MeshBasicMaterial) this.mats.push({ m: m.material, k: 1 }); }
+  /** a heavy blow shakes the place: things that hang start to swing, neon tubes flicker */
+  shock(k: number) { this.sway = Math.min(1.3, this.sway + k); if (k > 0.35) this.flicker = Math.max(this.flicker, 0.12 + k * 0.3); }
+  private sway = 0; private swayNow = 0; private flicker = 0;
   flash(_c: THREE.ColorRepresentation, k: number) { this.flashNow = Math.min(1.4, Math.max(this.flashNow, k)); }
   setDark(k: number, _who: number) { this.dim.value = 1 - 0.84 * k; }
   /** draw the street upside down for the wet floor, before the real picture */
   reflect(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, hide: THREE.Object3D[]) { this.mirror?.render(r, scene, cam, [this.shadowPlane, ...this.quiet, ...hide]); }
-  update(t: number, dt: number, beat: number) { this.flashNow = Math.max(0, this.flashNow - dt * 4.5); this.excite = Math.max(0, this.excite - dt * 0.5); const f = this.dim.value * (1 + this.flashNow * 0.8); for (const m of this.mats) m.m.color.setScalar(m.k * f); moveAll(this.movers, t, dt, beat, this.excite); this.crowd?.update(this.excite, dt); }
+  update(t: number, dt: number, beat: number) { this.flashNow = Math.max(0, this.flashNow - dt * 4.5); this.excite = Math.max(0, this.excite - dt * 0.5); const f = this.dim.value * (1 + this.flashNow * 0.8); this.sway = Math.max(0, this.sway - dt * 0.38); this.swayNow += (this.sway - this.swayNow) * Math.min(1, dt * 5); this.flicker = Math.max(0, this.flicker - dt); const bad = this.flicker > 0 && Math.sin(t * 90) + Math.sin(t * 57) > 0.3 ? 0.4 : 1; for (const m of this.mats) m.m.color.setScalar(m.k * f * (m.k > 1 ? bad : 1)); moveAll(this.movers, t, dt, beat, this.excite, this.swayNow); this.crowd?.update(this.excite, dt); }
   async people(list: import('./crowd').Spot[], seed: number) { this.crowd = await Crowd.load(list, seed, light.uTime, this.dim, new THREE.Color(this.def.light.key).lerp(new THREE.Color(this.def.light.sky), 0.45).multiplyScalar(0.9)); if (this.crowd) this.group.add(this.crowd.group); }
   dispose() { release(this.textures); this.textures = []; this.group.removeFromParent(); this.mirror?.dispose(); this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); }
 }

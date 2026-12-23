@@ -62,17 +62,17 @@ export class GameView {
       const shake = (n: number) => { fx.shake = Math.max(fx.shake, n); };
       switch (e.t) {
         case 'hit': case 'counter': { const p = Math.min(2.1, e.a / 62) + (e.t === 'counter' ? 0.35 : 0); fx.hit(x, y, e.b, p, dir); v?.hit(e.t === 'counter' ? 0xffe0a0 : 0xffffff, 0.75); v?.impact(-1, y, 0.35 + p * 0.4); shake(0.018 + p * 0.028); if (st) { st.excite += p * 0.22; if (p > 1.3) st.flash(0xffffff, 0.1 * p); } break; }
-        case 'cinehit': fx.hit(x, y + (Math.random() - 0.5) * 0.7, e.b, e.a === 2 ? 2.4 : 1.1, dir); v?.hit(0xffffff, e.a === 2 ? 0.8 : 0.45); v?.impact(-1, 0.8 + Math.random() * 0.8, e.a === 2 ? 1.3 : 0.7); shake(e.a === 2 ? 0.24 : 0.07); if (e.a === 2) { st?.flash(0xffffff, 0.7); fx.crack(x); fx.burst(x, 1, e.b, 30, 7, 1.2); } break;
+        case 'cinehit': fx.hit(x, y + (Math.random() - 0.5) * 0.7, e.b, e.a === 2 ? 2.4 : 1.1, dir); v?.hit(0xffffff, e.a === 2 ? 0.8 : 0.45); v?.impact(-1, 0.8 + Math.random() * 0.8, e.a === 2 ? 1.3 : 0.7); shake(e.a === 2 ? 0.24 : 0.07); if (e.a === 2) { st?.flash(0xffffff, 0.7); st?.shock(1); fx.crumbs(x, 16); fx.crack(x); fx.burst(x, 1, e.b, 30, 7, 1.2); } break;
         case 'block': fx.block(x, y, dir, e.b); v?.impact(-1, 1, 0.28); shake(0.012); break;
         case 'armor': fx.block(x, y, dir, 'gold'); v?.hit(0xffc83a, 0.8); shake(0.03); break;
         case 'parry': fx.ring(x, y, 0x9fe8ff, 2.6, 0.35, false); fx.block(x, y, dir); shake(0.06); st?.flash(0x9fd8ff, 0.4); break;
         case 'launch': fx.dust(x, 7); shake(0.07); break;
-        case 'wall': fx.hit(x, y, 'heavy', 1.7, -Math.sign(x)); fx.dust(x, 8, -Math.sign(x), 1.4); shake(0.2); if (st) st.excite += 0.8; break;
+        case 'wall': fx.hit(x, y, 'heavy', 1.7, -Math.sign(x)); fx.dust(x, 8, -Math.sign(x), 1.4); shake(0.2); if (st) { st.excite += 0.8; st.shock(0.8); } fx.crumbs(x, 12); break;
         case 'bounce': fx.crack(x); fx.dust(x, 9, 0, 1.3); shake(0.13); break;
         case 'fall': fx.dust(x, 8, dir, 1.1); shake(0.05); break;
-        case 'slam': fx.hit(x, y + 0.3, e.b, 1.8, dir); fx.crack(x); fx.dust(x, 10, 0, 1.4); shake(0.2); if (st) st.excite += 0.7; break;
-        case 'quake': fx.crack(x); fx.ring(x, 0.05, d?.accent ?? 0xffffff, 4, 0.45); fx.dust(x, 8, 0, 1.3); shake(0.14); break;
-        case 'ko': fx.hit(x, y, 'heavy', 2.6, dir); fx.burst(x, y, 'gold', 18, 6); shake(0.3); st?.flash(0xffffff, 1.1); if (st) st.excite = 1.6; this.punch = 1; break;
+        case 'slam': fx.hit(x, y + 0.3, e.b, 1.8, dir); fx.crack(x); fx.dust(x, 10, 0, 1.4); shake(0.2); if (st) { st.excite += 0.7; st.shock(0.6); } fx.crumbs(x, 9); break;
+        case 'quake': fx.crack(x); fx.ring(x, 0.05, d?.accent ?? 0xffffff, 4, 0.45); fx.dust(x, 8, 0, 1.3); shake(0.14); st?.shock(0.5); fx.crumbs(x, 8); break;
+        case 'ko': fx.hit(x, y, 'heavy', 2.6, dir); fx.burst(x, y, 'gold', 18, 6); shake(0.3); st?.flash(0xffffff, 1.1); if (st) { st.excite = 1.6; st.shock(0.9); } this.punch = 1; break;
         case 'super': st?.flash(d?.accent ?? 0xffffff, 0.8); fx.ring(x, 1.1, d?.accent ?? 0xffffff, 6, 0.6, false); fx.burst(x, 1.1, s.fs[e.w] ? ROSTER[f.c].moves[e.a]?.super?.fx ?? 'gold' : 'gold', 26, 6, 1.1); if (st) st.excite += 1; break;
         case 'cine': this.show.start(d!.id); this.cineSeed++; break;
         case 'tag': fx.dust(x, 10, 0, 1.3); fx.ring(x, 1, d?.accent ?? 0xffffff, 3, 0.35, false); if (st) st.excite += 0.6; break;

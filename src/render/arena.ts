@@ -30,10 +30,10 @@ export async function loadArena(id: string, base = import.meta.env.BASE_URL): Pr
 }
 
 /** everything that moves by itself: fans, swinging signs, gears, passing trains */
-export function moveAll(ms: Mover[], t: number, dt: number, beat: number, excite: number) {
+export function moveAll(ms: Mover[], t: number, dt: number, beat: number, excite: number, sway = 0) {
   for (const { node: n, base: b, a } of ms) switch (a.kind) {
     case 'spin': n.rotation[(a.axis as 'x' | 'y' | 'z') ?? 'z'] += dt * a.speed; break;
-    case 'swing': n.rotation[(a.axis as 'x' | 'y' | 'z') ?? 'z'] = Math.sin(t * a.speed + (a.phase ?? 0)) * a.amp; break;
+    case 'swing': n.rotation[(a.axis as 'x' | 'y' | 'z') ?? 'z'] = Math.sin(t * a.speed + (a.phase ?? 0)) * a.amp + sway * Math.sin(t * 7.5 + (a.phase ?? 0) * 1.7 + b.x) * 0.16; break;
     case 'bob': n.position.y = b.y + Math.sin(t * a.speed + (a.phase ?? 0)) * a.amp; if (a.turn) n.rotation.y = Math.sin(t * a.speed * 0.6 + (a.phase ?? 0)) * a.turn; break;
     case 'pass': { const p = (t + (a.phase ?? 0)) % a.every, u = p / a.time; n.visible = u < 1; n.position.x = b.x + a.from + (a.to - a.from) * u; break; }
     case 'belt': { const L = a.length as number; n.position.x = b.x + ((t * a.speed + (a.phase ?? 0)) % L) - (a.speed < 0 ? 0 : 0); break; }
