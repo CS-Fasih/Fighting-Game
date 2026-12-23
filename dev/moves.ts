@@ -4,7 +4,7 @@ import { ROSTER } from '../src/sim/roster';
 import { GameView } from '../src/render/gameView';
 import { M, Ph, St } from '../src/sim/types';
 const u = new URLSearchParams(location.search), n = (k: string, d: number) => +(u.get(k) ?? d), W = n('w', 300), H = n('h', 230), N = n('n', 8), A = n('a', 0), B = n('b', 1), sep = n('sep', 1.25), dir = n('dir', 1);
-const all = ROSTER[A].moves.map((_, i) => i), list = u.get('mv') ? u.get('mv')!.split(',').map(Number) : all.slice(n('from', 0), n('to', 99));
+const all = ROSTER[A].moves.map((_, i) => i), list = u.get('cast') ? all.filter((i) => ['proj', 'trap', 'anti'].includes((ROSTER[A].moves[i] as any).use)) : u.get('mv') ? u.get('mv')!.split(',').map(Number) : all.slice(n('from', 0), n('to', 99));
 const cv = document.getElementById('c') as HTMLCanvasElement, out = document.getElementById('o') as HTMLCanvasElement; cv.style.width = W + 'px'; cv.style.height = H + 'px'; out.width = W * N; out.height = H * list.length; const g = out.getContext('2d')!;
 (async () => {
   const cfg = { chars: [A, -1, B, -1], owner: [0, 0, 2, 2], ai: [0, 0, 0, 0], rounds: 1, time: 0, rule: 'one' as const, stage: n('stage', 0), seed: 3, training: true } as any;
