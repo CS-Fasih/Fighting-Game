@@ -21,12 +21,12 @@ FACE = {
 "stat": "a young Black man with short curly black hair, sharp jaw, strong eyebrows, brown eyes",
 "suds": "a thin old man, bald sun-tanned head with white hair at the sides, big ears, bushy white moustache, bushy white eyebrows, deep wrinkles",
 "velvet": "a big man with a very thick neck, black hair tied back in a tight man bun, short trimmed black beard, heavy eyebrows, dark eyes",
-"sameday": "a young woman with brown skin, a white baseball cap worn backwards, big curly dark brown hair with hot pink tips, brown eyes, freckles",
+"sameday": "a grown woman of about twenty-seven with a mature adult face and defined cheekbones, brown skin, a white baseball cap worn backwards, big curly dark brown hair with hot pink tips, brown eyes, freckles",
 "lullaby": "a grown woman of about thirty-two with pale skin, strong cheekbones and mature adult features, a lilac purple bob haircut with a straight fringe, violet eyes, dark lipstick",
 "brine": "a burly man with a dark blue knitted beanie, a thick bushy ginger beard and moustache, ginger eyebrows, green eyes, weathered red cheeks, broad nose",
 "latch": "a slim man with slicked-back black hair, thin black goatee and moustache, narrow face, sharp cheekbones, thin eyebrows, hazel eyes",
 "bramble": "a Black woman with a big round natural afro with pink roses in it, high cheekbones, brown eyes, full lips",
-"dirtnap": "a pale young goth woman with a straight black bob haircut with a fringe, black eyeliner and dark eye shadow, black lipstick, grey eyes",
+"dirtnap": "a grown woman of about thirty with a mature adult face, pale skin, goth style, a straight black bob haircut with a fringe, black eyeliner and dark eye shadow, black lipstick, grey eyes",
 "curfew": "a gaunt old gentleman with pale blue-grey skin, slicked-back silver hair, small round black sunglasses, hollow cheeks, thin lips, pointed chin",
 }
 STYLE = "No black outlines, soft even studio light, plain light grey background, nothing else in the picture."
