@@ -95,7 +95,7 @@ void main(){ u = position.xy; vs = s; vec3 p; vec2 q = position.xy; a = 1.; vec4
 #if K == 0
   p = vec3( ( s.x - .5 ) * 26., 7. - fract( s.y + t * ( 1.5 + s.w * .5 ) ) * 8., -9. + s.z * 14. ); v = viewMatrix * vec4( p, 1. ); v.xy += vec2( q.x * .012 + q.y * .03, q.y * ( .55 + s.w * .4 ) ); a = .5;
 #elif K == 1 || K == 6
-  float f = fract( s.y + t * ( .05 + .05 * s.w ) ); p = vec3( ( s.x - .5 ) * 18. + sin( t * .7 + s.z * 20. ) * .8 + f * 1.5, 5.5 * ( 1. - f ), -5. + s.z * 9. ); vec3 o = vec3( q * ( .075 + .05 * s.w ), 0. ); o.yz = r2( t * ( 1. + s.w * 3. ) + s.x * 9. ) * o.yz; o.xy = r2( t * ( .6 + s.z * 2. ) ) * o.xy; v = viewMatrix * vec4( p + o, 1. );
+  float f = fract( s.y + t * ( .05 + .05 * s.w ) ); p = vec3( ( s.x - .5 ) * 18. + sin( t * .7 + s.z * 20. ) * .8 + f * 1.5, 5.5 * ( 1. - f ), -5.4 + s.z * 6.7 ); vec3 o = vec3( q * ( .07 + .045 * s.w ) * ( p.z > .3 ? .6 : 1. ), 0. ); o.yz = r2( t * ( 1. + s.w * 3. ) + s.x * 9. ) * o.yz; o.xy = r2( t * ( .6 + s.z * 2. ) ) * o.xy; v = viewMatrix * vec4( p + o, 1. );
 #elif K == 5
   p = vec3( mod( s.x * 30. + t * ( .15 + .2 * s.w ), 30. ) - 15., .25 + s.y * .7, -8. + s.z * 9. ); v = viewMatrix * vec4( p, 1. ); v.xy += q * vec2( 6.5, 1.9 ) * ( .7 + .6 * s.w ); a = .1 * smoothstep( 15., 10., abs( p.x ) );
 #else
