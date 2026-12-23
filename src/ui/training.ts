@@ -8,6 +8,7 @@ import { aiInput, newAi } from '../sim/ai';
 import { act } from '../sim/kit';
 import { ROSTER, charIndex } from '../sim/roster';
 import { BTN, MAX_METER, St, type GameEvent, type Match, type MatchCfg } from '../sim/types';
+import { crewScene } from './crewScene';
 import { home } from './home';
 import { looksFor, seed } from './flows';
 import { back, btn, h, icon, modal, stepper, toast, toggle } from './kit';
@@ -46,6 +47,6 @@ export function lessons(app: App, first = false) {
 
 /** the very first start: straight into the job */
 export function welcome(app: App): Screen {
-  app.lobby.dark = 0; const el = h('div', { class: 'scr welcome' }, h('div', { class: 'paper offer' }, h('h2', null, 'Job offer'), h('p', null, 'The tower clock stopped at midnight and the sun has not come up since. Everybody in Halogen City is still on the night shift.'), h('p', null, 'The Night Manager will not let anyone clock out. Somebody has to go up there and change his mind.'), h('div', { class: 'acts' }, (() => { const b = btn('Show me how to fight', () => lessons(app, true), 'go'); b.dataset.first = '1'; return b; })(), btn('I know how', () => { save().lessons = Math.max(save().lessons, 1); commit(); app.go(home); })))); return { el, music: 'menu' };
+  crewScene(app); const el = h('div', { class: 'scr welcome' }, h('div', { class: 'paper offer' }, h('h2', null, 'Job offer'), h('p', null, 'The Night Manager sits in the clock tower and will not let anyone clock out. Go up there and change his mind.'), h('p', null, 'No experience needed. Can you fight?'), h('div', { class: 'acts' }, (() => { const b = btn('Show me how to fight', () => lessons(app, true), 'go'); b.dataset.first = '1'; return b; })(), btn('I know how', () => { save().lessons = Math.max(save().lessons, 1); commit(); app.go(home); })))); return { el, music: 'menu' };
 }
 void toast;

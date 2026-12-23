@@ -23,7 +23,7 @@ FACE = {
 "velvet": "a big man with a very thick neck, black hair tied back in a tight man bun, short trimmed black beard, heavy eyebrows, dark eyes",
 "sameday": "a woman in her late twenties with an adult face, defined cheekbones and jaw, smooth brown skin, a white baseball cap worn backwards, big curly dark brown hair with hot pink tips, brown eyes, freckles",
 "lullaby": "a grown woman of about thirty-two with pale skin, strong cheekbones and mature adult features, a lilac purple bob haircut with a straight fringe, violet eyes, dark lipstick",
-"brine": "a burly man with a dark blue knitted beanie, a thick bushy ginger beard and moustache, ginger eyebrows, green eyes, weathered red cheeks, broad nose",
+"brine": "a burly man with a dark blue knitted beanie, a thick bushy ginger beard and moustache, ginger eyebrows, green eyes, smooth healthy tanned skin with soft rosy cheeks, broad nose, friendly face without any scars, cuts or scratches",
 "latch": "a slim man with slicked-back black hair, thin black goatee and moustache, narrow face, sharp cheekbones, thin eyebrows, hazel eyes",
 "bramble": "a Black woman with a big round natural afro with pink roses in it, high cheekbones, brown eyes, full lips",
 "dirtnap": "a woman of about thirty with an adult face, strong cheekbones and jaw, smooth pale skin, goth style, a straight black bob haircut with a fringe, black eyeliner and dark eye shadow, black lipstick, grey eyes",

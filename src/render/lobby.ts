@@ -15,7 +15,7 @@ import { light } from './shade';
 
 export interface Spot { c: number; look: Look3D; x: number; z?: number; face: 1 | -1; pose?: 'intro' | 'win' | 'stance'; }
 interface Demo { cur: Match; prev: Match; acc: number; left: number; wait: number; move: number; }
-interface Actor { key: string; view: FighterView | null; spot: Spot; t: number; drop: number; demo?: Demo | null; }
+interface Actor { key: string; view: FighterView | null; spot: Spot; t: number; drop: number; demo?: Demo | null; ok?: boolean; }
 
 /** The living background of the menus: a stage from the game with fighters standing in it. */
 export class Lobby {
@@ -24,7 +24,14 @@ export class Lobby {
   private sun = new Sun(); private hide: THREE.Object3D[] = []; private aspect = 0; mirrorOn = true;
   constructor(private r: THREE.WebGLRenderer) { this.scene.add(this.sun.group); }
 
-  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const done = begin(); try { const s = await loadStage(i); await prime(this.r, s.textures); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; s.crowd?.thin(this.mirrorOn ? 1 : 0.55); this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); } finally { done(); } }
+  private next: { i: number; s: Promise<Stage> } | null = null;
+  /** loads the place that comes after this one, so that the change is quick */
+  ahead(i: number) { if (this.next?.i === i || this.stageId === i) return; void this.next?.s.then((s) => s.dispose()); this.next = { i, s: (async () => { const done = begin(); try { const s = await loadStage(i); await prime(this.r, s.textures); return s; } finally { done(); } })() }; }
+  /** the place and everybody in it are loaded */
+  get ready() { return !!this.stage && this.shown === this.stageId && [...this.actors.values()].every((a) => a.ok); }
+  private shown = -1;
+
+  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const done = begin(); try { let s: Stage; if (this.next?.i === i) { const n = this.next; this.next = null; s = await n.s; } else { s = await loadStage(i); await prime(this.r, s.textures); } if (this.stageId !== i) { s.dispose(); return; } this.shown = i; this.stage?.dispose(); this.stage = s; s.crowd?.thin(this.mirrorOn ? 1 : 0.55); this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); } finally { done(); } }
   /** camera: where it stands, what it looks at, and how far the picture is pushed sideways (-0.5..0.5 of the screen) to leave room for a panel */
   aim(p: [number, number, number], l: [number, number, number], shift = 0, cut = false) { this.goalP.set(...p); this.goalL.set(...l); this.goalShift = shift; if (cut) { this.pos.copy(this.goalP); this.look.copy(this.goalL); this.shiftX = shift; } }
   /** who stands where; leaves everybody alone who did not change */
@@ -37,7 +44,7 @@ export class Lobby {
     const old = this.actors.get(k); const a: Actor = { key, view: old?.view ?? null, spot, t: 0, drop: 0 }; this.actors.set(k, a); const l = spot.look;
     const done = begin(); try {
       const id = modelId(l.model ?? ROSTER[spot.c].id), [as, tx] = await Promise.all([loadModel(id), l.tint ? loadTint(id, l.tint) : undefined, loadMotions()]); await prime(this.r, [...as.maps.flatMap((m) => [m.color, m.normal, m.surface]), ...(tx ?? [])]); if (this.actors.get(k) !== a) return;
-      old?.view?.dispose(); const v = new FighterView(as, spot.c, tx); if (l.gold) v.model.gild(); a.view = v; a.t = 0; a.drop = 1; this.scene.add(v.group, v.shadow);
+      old?.view?.dispose(); const v = new FighterView(as, spot.c, tx); if (l.gold) v.model.gild(); a.view = v; a.ok = true; a.t = 0; a.drop = 1; this.scene.add(v.group, v.shadow);
     } finally { done(); }
   }
   /** make a fighter show off again */
@@ -55,7 +62,7 @@ export class Lobby {
     } v.update(d.cur, d.cur.fs[0], d.prev.fs[0], d.cur.fs[2], d.acc * 60, dt);
   }
   clear() { for (const k of [...this.actors.keys()]) this.remove(k); }
-  close() { this.clear(); this.stage?.dispose(); this.stage = null; this.stageId = -1; }
+  close() { this.clear(); this.stage?.dispose(); this.stage = null; this.stageId = this.shown = -1; }
 
   frame(dt: number) {
     this.time += dt; light.uTime.value = this.time; light.uRimPow.value = 1; const cv = this.r.domElement, w = cv.clientWidth || 2, h = cv.clientHeight || 2; this.r.getDrawingBufferSize(light.uRes.value);

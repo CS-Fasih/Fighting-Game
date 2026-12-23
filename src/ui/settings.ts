@@ -5,6 +5,7 @@ import { restore } from '../meta/shop';
 import { SERVER } from '../net/online';
 import { CREDITS, PRIVACY } from './legal';
 import { back, btn, h, modal, say, scroller, slider, stepper, toast, toggle } from './kit';
+import { opening } from './opening';
 import { home } from './home';
 
 export function settingsPanel(app: App, short = false): HTMLElement {
@@ -13,7 +14,7 @@ export function settingsPanel(app: App, short = false): HTMLElement {
     h('section', null, h('h3', null, 'Sound'), slider('Music', s.music, 0, 1, (v) => { s.music = v; on(); }), slider('Effects', s.sfx, 0, 1, (v) => { s.sfx = v; on(); }), slider('Voices', s.voice, 0, 1, (v) => { s.voice = v; on(); })),
     h('section', null, h('h3', null, 'Touch buttons'), slider('Size', s.size, 0.75, 1.3, (v) => { s.size = v; on(); }), slider('Visibility', s.opacity, 0.25, 1, (v) => { s.opacity = v; on(); }), toggle('Stick stays in one place', s.fixed, (v) => { s.fixed = v; on(); }), toggle('Left-handed', s.swap, (v) => { s.swap = v; on(); }, 'Buttons on the left, stick on the right'), toggle('Vibration', s.haptics, (v) => { s.haptics = v; on(); })),
     h('section', null, h('h3', null, 'Picture'), stepper('Quality', [...Q], Q.indexOf(s.quality), (v) => ({ auto: 'Automatic', low: 'Low: saves battery', medium: 'Medium', high: 'High' })[v], (v) => { s.quality = v; on(); }), toggle('Replay the knockout', s.replay, (v) => { s.replay = v; on(); }), toggle('Show frame rate', s.fps, (v) => { s.fps = v; on(); })),
-    short ? null : h('section', null, h('h3', null, 'Your card'), h('div', { class: 'two' }, btn('Change name', () => askName()), btn('Restore purchases', async () => { const n = await restore(); toast(n ? `${n} restored` : 'Nothing to restore', 'bag'); }), btn('Privacy', () => legal('Privacy', PRIVACY)), btn('Credits', () => legal('Credits', CREDITS)), privacyForm ? btn('Ad choices', () => void openPrivacyForm()) : null, btn('Delete my data', () => erase(app), 'danger'))));
+    short ? null : h('section', null, h('h3', null, 'Your card'), h('div', { class: 'two' }, btn('Change name', () => askName()), btn('Restore purchases', async () => { const n = await restore(); toast(n ? `${n} restored` : 'Nothing to restore', 'bag'); }), btn('Privacy', () => legal('Privacy', PRIVACY)), btn('Credits', () => legal('Credits', CREDITS)), btn('Watch the opening', () => app.go(opening(home))), privacyForm ? btn('Ad choices', () => void openPrivacyForm()) : null, btn('Delete my data', () => erase(app), 'danger'))));
 }
 const legal = (t: string, blocks: [string, string][]) => modal(t, [scroller(h('div', { class: 'legal' }, blocks.map(([a, b]) => [a ? h('h4', null, a) : null, h('p', null, b)])))], [['Close', null]], 'wide');
 
