@@ -82,7 +82,7 @@ export class Particles {
       let rot = q[o + 2], st = 1; if (r[o + 4]) { rot = Math.atan2(p[o + 4], p[o + 3]); st = 1 + Math.hypot(p[o + 3], p[o + 4]) * r[o + 4]; }
       D[w] = q[o + 6]; D[w + 1] = rot; D[w + 2] = r[o + 5] ? -1 : st; D[w + 3] = q[o + 7]; K[w] = r[o]; K[w + 1] = r[o + 1]; K[w + 2] = r[o + 2]; K[w + 3] = r[o + 3] * (t < 0.7 ? 1 : (1 - t) / 0.3);
     }
-    this.n = top; this.mesh.count = top; this.aPos.needsUpdate = this.aData.needsUpdate = this.aCol.needsUpdate = true;
+    this.n = top; this.mesh.count = top; this.mesh.visible = top > 0; if (top) this.aPos.needsUpdate = this.aData.needsUpdate = this.aCol.needsUpdate = true;
   }
 }
 const C = new THREE.Color();
@@ -98,7 +98,9 @@ export class Trail {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; for (let i = 0; i < this.L; i++) { this.a.push(new THREE.Vector3()); this.b.push(new THREE.Vector3()); this.al.push(0); }
   }
   dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); }
+  private idle = false;
   push(tip: THREE.Vector3, mid: THREE.Vector3, on: boolean, dt: number) {
+    if (!on && !this.mesh.visible) { if (this.idle) return; this.idle = true; } else this.idle = false;
     const last = this.a[0]; if (on && this.al[0] <= 0) for (let i = 0; i < this.L; i++) { this.a[i].copy(tip); this.b[i].copy(mid); this.al[i] = 0; }
     // a swing draws a wide ribbon; a straight thrust moves along the arm itself and gets only a hint of one
     const mv = T_A.subVectors(tip, last), arm = T_B.subVectors(tip, mid), len = mv.length() * arm.length(), swing = len > 1e-6 ? Math.min(1, Math.sqrt(T_C.crossVectors(mv, arm).lengthSq()) / len) : 0, power = Math.max(0.12, Math.min(1, (swing - 0.25) / 0.45));

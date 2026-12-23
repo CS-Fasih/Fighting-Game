@@ -11,8 +11,8 @@ const BYTES: Record<string, number> = { f32: 4, i8: 1, u16: 2, u8: 1, u32: 4, i1
 describe('every fighter is a complete 3D model', () => {
   for (const d of ROSTER.filter((q) => MODELS.has(q.id))) it(d.name, () => {
     const dir = `${A}models/${d.id}/`, m = json(dir + 'meta.json'), size = statSync(dir + 'mesh.bin').size, parts = m.parts as Part[]; expect(parts.map((p) => p.name)).toContain('body'); expect(Object.values(m.joints as Record<string, number[]>).flat().every((v) => Number.isFinite(v))).toBe(true);
-    for (const p of parts) { for (const l of Object.values(p.layout)) expect(l.o + l.n * BYTES[l.t]).toBeLessThanOrEqual(size); for (const k of ['c', 'n', 'm']) expect(existsSync(`${dir}${p.name}_${k}.webp`), p.name + k).toBe(true); expect(p.tris).toBeGreaterThan(5000); }
-    for (const t of ['late', 'off']) { expect(m.tints?.[t]?.length, 'outfit ' + t).toBeGreaterThan(0); for (const p of m.tints[t]) expect(existsSync(`${dir}${p}_${t}.webp`)).toBe(true); }
+    for (const p of parts) { for (const l of Object.values(p.layout)) expect(l.o + l.n * BYTES[l.t]).toBeLessThanOrEqual(size); for (const k of ['c', 'n', 'm', 'f']) expect(existsSync(`${dir}${p.name}_${k}.webp`), p.name + k).toBe(true); expect(p.tris).toBeGreaterThan(5000); }
+    for (const t of ['late', 'off']) { expect(m.tints?.[t]?.length, 'outfit ' + t).toBeGreaterThan(0); for (const p of m.tints[t]) for (const k of ['', '_f']) expect(existsSync(`${dir}${p}_${t}${k}.webp`), p + t + k).toBe(true); }
     const head = parts.find((p) => p.name === 'head'); if (head) for (const f of ['shut', 'angry', 'open', 'teeth', 'smile', 'sad']) expect(head.morphs).toContain(f);
   });
 });

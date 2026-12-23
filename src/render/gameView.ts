@@ -3,20 +3,20 @@ import { act, who } from '../sim/kit';
 import { ROSTER } from '../sim/roster';
 import { BEAT } from '../sim/traits';
 import { M, Ph, St, type GameEvent, type Match, type MatchCfg } from '../sim/types';
-import { INTRO_FIRST } from '../sim/engine';
+import { INTRO_FIRST, createMatch } from '../sim/engine';
 import { FighterView } from './fighterView';
 import { Debris } from './debris';
 import { Fx, Spectacle } from './fx';
-import { loadModel, loadTint, setLight, type ModelAsset } from './actor';
-import { begin, breathe, prime } from './assets';
-import { guess, setMemory, type Quality } from './device';
+import { loadModel, loadTint, setLean, setLight, type ModelAsset } from './actor';
+import { Stack, begin, breathe, memory, prime } from './assets';
+import { chipName, guess, remember, setMemory, type Quality } from './device';
 import { loadMotions } from './motion';
 import { modelId } from './models';
 import { Pace, sharpness } from './pace';
 import { Sun } from './sun';
 import { Tile, Trail } from './particles';
 import { loadStage, type Stage } from './stage';
-import { light } from './shade';
+import { light, quick } from './shade';
 
 export type { Quality };
 /** what a fighter wears: another outfit (model), recoloured clothes (tint) or solid gold */
@@ -40,25 +40,60 @@ export class GameView {
     const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor(0x0a0718); this.scene.add(this.fx.group, this.show.group, this.sun.group); this.resize();
   }
   /** 'auto' picks a level by the graphics chip and goes down a step when the game still runs slowly */
-  setQuality(want: Quality | 'auto') { this.auto = want === 'auto'; if (want === 'auto') { this.best ??= guess(this.renderer); want = this.best; } setMemory(want); this.use(want); }
+  setQuality(want: Quality | 'auto') { this.auto = want === 'auto'; if (want === 'auto') { this.best ??= guess(this.renderer); want = this.best; } setMemory(want); quick.on = want === 'low'; this.use(want); }
   get level() { return this.quality; }
+  get chip() { return (this.chipIs ??= chipName(this.renderer).replace(/^ANGLE \((.*)\)$/, '$1').replace(/,\s*OpenGL.*$/, '').slice(0, 48)); }
+  private chipIs: string | null = null;
   private auto = false; private best: Quality | null = null;
-  private use(q: Quality) { if (q !== this.quality) this.pace = new Pace(); this.quality = q; this.pace.rest(); this.resize(); this.sun.quality(q); setLight(q !== 'high'); this.debris?.lines(q !== 'low'); this.stage?.crowd?.thin(q === 'low' ? 0.55 : 1); }
+  private use(q: Quality) { if (q !== this.quality) this.pace = new Pace(); this.quality = q; this.pace.rest(); this.resize(); this.sun.quality(q); setLight(q !== 'high'); this.debris?.lines(q !== 'low'); this.stage?.crowd?.thin(q === 'low' ? 0.55 : 1); this.stage?.light(this.renderer, q === 'low'); if (q === 'low') this.spare(); else setLean(false); }
   resize() {
     const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const full = sharpness(this.quality, h, devicePixelRatio || 1); this.pace.limit(this.quality, h, full);
     this.renderer.setPixelRatio(full * (this.saving ? this.pace.scale : 1)); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value); this.stage?.mirror?.size(this.quality === 'high' ? 320 : 160, w / h);
   }
   async load(cfg: MatchCfg, looks: Look3D[] = []) {
-    this.unload(); this.saving = true; const done = begin(); try {
+    this.unload(); this.saving = true; let again = false; const done = begin(); try {
     const [stage, , ...as] = await Promise.all([loadStage(cfg.stage), loadMotions(), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const l = looks[i], a = await loadModel(modelId(l?.model ?? ROSTER[c].id)); return { a, t: l?.tint ? await loadTint(a.meta.id, l.tint) : undefined, g: l?.gold }; })]);
     await prime(this.renderer, [...(stage as Stage).textures, ...(as as ({ a: ModelAsset; t?: (THREE.Texture | undefined)[] } | null)[]).flatMap((e) => (e ? [...e.a.maps.flatMap((m) => [m.color, m.normal, m.surface]), ...(e.t ?? [])] : []))]);
     this.stage = stage as Stage; this.scene.add(this.stage.group); this.sun.setup(this.stage, this.renderer, this.scene);
     cfg.chars.forEach((c, i) => { const e = as[i] as { a: ModelAsset; t?: (THREE.Texture | undefined)[]; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
     this.fx.wet = this.stage.def.wet >= 1; this.debris = new Debris(this.stage.def.id); this.scene.add(this.debris.group);
     this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0;
-    const ids = cfg.chars.filter((c) => c >= 0).map((c) => ROSTER[c].id); for (const id of ids) { this.fx.stock([id]); this.show.prepare([id]); await breathe(); } this.fx.lay(true); this.show.lay(true); this.renderer.compile(this.scene, this.camera); this.fx.lay(false); this.show.lay(false);
+    const ids = cfg.chars.filter((c) => c >= 0).map((c) => ROSTER[c].id); for (const id of ids) { this.fx.stock([id]); this.show.prepare([id]); await breathe(); } for (const v of this.views) v?.pack();
+    await this.rehearse(); if (await this.tune(cfg)) again = true;
     } finally { done(); }
+    if (again) { quick.on = this.quality === 'low'; setMemory(this.quality); await this.load(cfg, looks); }
   }
+  /**
+   * Everything that can appear in this fight is drawn once, very small, while the shutter is down. The graphics chip builds its
+   * programs and takes in its pictures now, and not in the middle of a super move, where it would freeze the fight.
+   */
+  private async rehearse() {
+    const r = this.renderer, s = this.scene; s.fog = this.stage!.fog; this.fx.lay(true); this.show.lay(true); await r.compileAsync(s, this.camera).catch(() => { /* then they are built by the drawing below */ });
+    const hid: THREE.Object3D[] = [], none: { count: number }[] = []; s.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.count === 0) { none.push(m); m.count = 1; } }); this.stage!.shadowPlane.visible = this.quality !== 'low';
+    r.setViewport(0, 0, 48, 24); r.render(s, this.camera); this.settle(); this.resize(); for (const o of hid) o.visible = false; for (const m of none) m.count = 0; this.fx.lay(false); this.show.lay(false); await breathe();
+  }
+  private pixel = new Uint8Array(4);
+  /** waits until the graphics chip has really finished */
+  private settle() { const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel); }
+  /** seconds between two pictures of this screen, set by the app */
+  period = 1 / 60;
+  /**
+   * Measures how long this phone needs for one picture of this fight, still behind the shutter, and chooses how many pixels it can
+   * draw with time to spare. Returns true if even the fewest pixels are too many and the level went down.
+   */
+  private async tune(cfg: MatchCfg): Promise<boolean> {
+    const m = createMatch(cfg); m.ph = Ph.Fight; m.f = 1; const time = async (scale: number) => { this.pace.full = scale; this.resize(); let best = 1e9; for (let i = 0; i < 7; i++) { const t = performance.now(); this.frame(m, m, 1, 0.001); const sent = performance.now() - t; this.settle(); const all = performance.now() - t; if (i > 1) best = Math.min(best, all - sent * 0.5); if (i > 2 && best < 5) break; if (i > 3 && best > 60) break; if (i % 3 === 2) await breathe(); } return best; };
+    // 60 pictures per second are a must. Screens that can show 90 or 120 get them if a slightly smaller picture is enough for that
+    const must = 11.7, wish = Math.min(must, this.period * 700), floor = this.pace.floor; let a = await time(1), s = 1, end = a;
+    if (a > wish && floor < 0.98) { const b = await time(floor), per = Math.max(0, a - b) / (1 - floor * floor), rest = a - per, goal = b <= wish ? wish : must; s = a <= goal ? 1 : per > 0 ? Math.max(floor, Math.min(1, Math.sqrt(Math.max(0, goal - rest) / per))) : floor; end = b; }
+    // still too slow with the fewest pixels: lighter bodies, simpler filtering, fewer spectators. Once needed, it stays that way
+    if (end > must && this.quality === 'low' && !memory.lean) { setLean(true); this.spare(); end = await time(floor); s = floor; if (a < end) a = end; }
+    this.pace.full = s; this.speed = { picture: a, small: end, scale: s }; this.resize(); this.mode = ''; this.time = 0; for (const v of this.views) v?.snap();
+    if (end > must * 1.35 && this.auto && this.quality !== 'low') { this.quality = this.best = this.quality === 'high' ? 'medium' : 'low'; remember(this.best); return true; } return false;
+  }
+  private spare() { if (!memory.lean || !this.stage) return; this.stage.crowd?.thin(0.35); for (const t of this.stage.textures) if (t instanceof Stack) t.filter(this.renderer, true); }
+  /** what the last measurement said, in milliseconds; shown next to the frame rate */
+  speed = { picture: 0, small: 0, scale: 1 };
   unload() { if (this.saving) { this.saving = false; this.resize(); } this.film = null; this.party = 0; this.stage?.dispose(); this.stage = null; this.fx.empty(); this.show.empty(); this.debris?.dispose(); this.debris = null; this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.dispose(); }); this.views = [null, null, null, null]; this.trails = []; }
 
   /** effects for things that just happened */

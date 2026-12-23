@@ -14,9 +14,15 @@ export function chip(name: string): Quality {
   return 'medium';
 }
 
+const KEY = 'fightshift.level';
+/** the level that a measurement on this phone has shown to be right */
+export function remember(q: Quality) { try { localStorage.setItem(KEY, q); } catch { /* it is measured again next time */ } }
+/** what the graphics chip calls itself */
+export function chipName(r: THREE.WebGLRenderer): string { const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); }
 /** the best level to start with on this device */
 export function guess(r: THREE.WebGLRenderer): Quality {
-  const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), touch = matchMedia('(pointer: coarse)').matches; const q = chip(name); return touch || q === 'low' ? q : 'high';
+  try { const known = localStorage.getItem(KEY); if (known === 'low' || known === 'medium') return known; } catch { /* no storage: guess again */ }
+  const name = chipName(r), touch = matchMedia('(pointer: coarse)').matches; const q = chip(name); return touch || q === 'low' ? q : 'high';
 }
 
 /** how much may stay loaded: phones with little memory get smaller pictures and forget sooner */

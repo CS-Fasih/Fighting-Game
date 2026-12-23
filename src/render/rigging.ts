@@ -36,7 +36,7 @@ export class Rig {
     this.names = [...BONES]; this.parent = [...PARENT]; this.rest = BONES.map((n) => J(n)); BONES.forEach((n, i) => (this.index[n] = i));
     for (const e of meta.extra ?? []) { this.index[e.name] = this.names.length; this.names.push(e.name); this.parent.push(this.index[e.parent]); this.rest.push(new THREE.Vector3(...e.at)); }
     this.names.forEach((n, i) => { const b = new THREE.Bone(); b.name = n; const p = this.parent[i]; b.position.copy(this.rest[i]); if (p >= 0) { b.position.sub(this.rest[p]); this.bones[p].add(b); } else this.root.add(b); this.bones.push(b); });
-    this.root.updateMatrixWorld(true); this.skeleton = new THREE.Skeleton(this.bones);
+    this.root.updateMatrixWorld(true); this.skeleton = new THREE.Skeleton(this.bones); this.root.visible = false; // nothing in there can be seen, so nobody has to look through it
     const d = (a: string, b: string) => J(a).distanceTo(J(b));
     this.leg = (d('thighL', 'shinL') + d('shinL', 'footL') + d('thighR', 'shinR') + d('shinR', 'footR')) / 2; this.arm = (d('armL', 'foreL') + d('foreL', 'handL') + d('armR', 'foreR') + d('foreR', 'handR')) / 2;
     this.ankle = (J('footL').y + J('footR').y) / 2; this.height = meta.height; this.hipLift = J('hips').y - (J('thighL').y + J('thighR').y) / 2;
@@ -56,6 +56,8 @@ export class Rig {
     }
   }
 
+  /** where the fighter stands */
+  at = new THREE.Vector3();
   id(n: string): number { return this.index[n] ?? -1; }
   has(n: string): boolean { return n in this.index; }
   jointPos(n: string | number, out: THREE.Vector3): THREE.Vector3 { return out.setFromMatrixPosition(this.bones[typeof n === 'number' ? n : this.index[n]].matrixWorld); }
@@ -94,13 +96,14 @@ export class Rig {
 
   /** hair, pouches and coat tails keep moving when the body stops */
   private swing(dt: number) {
-    this.root.updateWorldMatrix(true, true); const h = Math.min(dt, 1 / 30);
+    const h = Math.min(dt, 1 / 30);
     for (const s of this.soft) {
-      const b = this.bones[s.i], par = b.parent!; b.quaternion.identity(); par.getWorldQuaternion(q0); b.getWorldPosition(t0); const goal = t1.copy(s.rest).applyQuaternion(q0).add(t0);
+      // everything needed is already known from the pose, so the skeleton does not have to be worked out an extra time
+      const b = this.bones[s.i]; b.quaternion.identity(); q0.copy(this.qw[this.parent[s.i]]); this.place(s.i); this.qw[s.i].copy(q0); t0.copy(this.pw[s.i]).add(this.at); const goal = t1.copy(s.rest).applyQuaternion(q0).add(t0);
       if (s.fresh || dt <= 0 || s.tip.distanceToSquared(goal) > 0.6) { s.tip.copy(goal); s.vel.set(0, 0, 0); s.fresh = false; continue; }
       const k = 260 * s.k, c = 2 * Math.sqrt(k) * 0.34; t2.copy(goal).sub(s.tip).multiplyScalar(k).addScaledVector(s.vel, -c); s.vel.addScaledVector(t2, h); s.tip.addScaledVector(s.vel, h);
       t3.copy(s.tip).sub(t0).normalize(); t4.copy(goal).sub(t0).normalize(); const ang = t3.angleTo(t4); if (ang > 0.7) { t3.lerp(t4, 1 - 0.7 / ang).normalize(); } s.tip.copy(t0).addScaledVector(t3, s.len);
-      q1.setFromUnitVectors(t4, t3); q2.copy(q0).invert().multiply(q1).multiply(q0); b.quaternion.copy(q2); b.updateMatrixWorld(true);
+      q1.setFromUnitVectors(t4, t3); q2.copy(q0).invert().multiply(q1).multiply(q0); b.quaternion.copy(q2); this.qw[s.i].copy(q1).multiply(q0);
     }
   }
   settle() { for (const s of this.soft) s.fresh = true; }

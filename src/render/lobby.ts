@@ -22,6 +22,8 @@ export class Lobby {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80); private stage: Stage | null = null; private stageId = -1; private actors = new Map<string, Actor>(); private time = 0;
   private pos = new THREE.Vector3(0, 1.2, 5); private look = new THREE.Vector3(0, 1, 0); private goalP = new THREE.Vector3(0, 1.2, 5); private goalL = new THREE.Vector3(0, 1, 0); private shiftX = 0; private goalShift = 0; dark = 0; private darkNow = 0;
   private sun = new Sun(); private hide: THREE.Object3D[] = []; private aspect = 0; mirrorOn = true;
+  /** weak phones: no mirror floor and no shadows in the menus either */
+  rich(on: boolean) { if (this.mirrorOn === on) return; this.mirrorOn = on; this.sun.quality(on ? 'high' : 'low'); this.aspect = 0; const s = this.stage; if (s) { s.crowd?.thin(on ? 1 : 0.55); s.light(this.r, !on); if (s.mirror && !on) s.mirror.on.value = 0; } }
   constructor(private r: THREE.WebGLRenderer) { this.scene.add(this.sun.group); }
 
   private next: { i: number; s: Promise<Stage> } | null = null;
@@ -33,7 +35,7 @@ export class Lobby {
   get ready() { return !!this.stage && this.shown === this.stageId && [...this.actors.values()].every((a) => a.ok); }
   private shown = -1;
 
-  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const done = begin(); try { let s: Stage; if (this.next?.i === i) { const n = this.next; this.next = null; s = await n.s; } else { s = await loadStage(i); await prime(this.r, s.textures); } if (this.stageId !== i) { s.dispose(); return; } this.shown = i; this.stage?.dispose(); this.stage = s; s.crowd?.thin(this.mirrorOn ? 1 : 0.55); this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); } finally { done(); } }
+  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const done = begin(); try { let s: Stage; if (this.next?.i === i) { const n = this.next; this.next = null; s = await n.s; } else { s = await loadStage(i); await prime(this.r, s.textures); } if (this.stageId !== i) { s.dispose(); return; } this.shown = i; this.stage?.dispose(); this.stage = s; s.crowd?.thin(this.mirrorOn ? 1 : 0.55); s.light(this.r, !this.mirrorOn); this.sun.quality(this.mirrorOn ? 'high' : 'low'); this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); this.scene.fog = s.fog; await this.r.compileAsync(s.group, this.camera, this.scene).catch(() => { /* built while drawing */ }); } finally { done(); } }
   /** camera: where it stands, what it looks at, and how far the picture is pushed sideways (-0.5..0.5 of the screen) to leave room for a panel */
   aim(p: [number, number, number], l: [number, number, number], shift = 0, cut = false) { this.goalP.set(...p); this.goalL.set(...l); this.goalShift = shift; if (cut) { this.pos.copy(this.goalP); this.look.copy(this.goalL); this.shiftX = shift; } }
   /** who stands where; leaves everybody alone who did not change */
@@ -46,7 +48,7 @@ export class Lobby {
     const old = this.actors.get(k); const a: Actor = { key, view: old?.view ?? null, spot, t: 0, drop: 0 }; this.actors.set(k, a); const l = spot.look;
     const done = begin(); try {
       const id = modelId(l.model ?? ROSTER[spot.c].id), [as, tx] = await Promise.all([loadModel(id), l.tint ? loadTint(id, l.tint) : undefined, loadMotions()]); await prime(this.r, [...as.maps.flatMap((m) => [m.color, m.normal, m.surface]), ...(tx ?? [])]); if (this.actors.get(k) !== a) return;
-      old?.view?.dispose(); const v = new FighterView(as, spot.c, tx); if (l.gold) v.model.gild(); a.view = v; a.ok = true; a.t = 0; a.drop = 1; this.scene.add(v.group, v.shadow);
+      const v = new FighterView(as, spot.c, tx); if (l.gold) v.model.gild(); if (this.stage) { await this.r.compileAsync(v.group, this.camera, this.scene).catch(() => { /* built while drawing */ }); if (this.actors.get(k) !== a) { v.dispose(); return; } } old?.view?.dispose(); a.view = v; a.ok = true; a.t = 0; a.drop = 1; this.scene.add(v.group, v.shadow);
     } finally { done(); }
   }
   /** make a fighter show off again */

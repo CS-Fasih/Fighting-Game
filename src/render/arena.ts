@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadTexture } from './assets';
+import { loadStack, loadTexture, memory, type Stack } from './assets';
 
 // Reads an arena that was modelled and lit in Blender (see tools/arenas) and turns it into meshes.
 
@@ -13,20 +13,78 @@ export interface ArenaFile {
   floor: { mat?: string; wet?: number; normal?: string; size?: number; tiles?: number }; extra: { steam?: [number, number, number][]; [k: string]: unknown };
 }
 export interface Mover { node: THREE.Object3D; base: THREE.Vector3; a: Record<string, any> }
-export interface Built { group: THREE.Group; mats: { m: THREE.MeshBasicMaterial; k: number }[]; floors: THREE.Mesh[]; movers: Mover[]; file: ArenaFile; textures: THREE.Texture[] }
+/** lamps: everything brighter than paint, it can flicker and goes out at sunrise. base: all the rest */
+export interface Lit { base: { value: THREE.Color }; lamps: { value: THREE.Color } }
+export interface Built { group: THREE.Group; mats: { m: THREE.MeshBasicMaterial; k: number }[]; floors: THREE.Mesh[]; movers: Mover[]; lit: Lit; /** sends the places of the moving parts to the graphics chip */ carry: () => void; file: ArenaFile; textures: THREE.Texture[] }
+
+// The solid parts of a place are drawn in a handful of big packets instead of one by one. Phones spend a lot of time on every
+// single packet, whatever its size. Pictures of about the same shape share one stack (see Stack in assets.ts).
+const SHAPES = { small: [256, 256], strip: [1024, 256], tall: [256, 768], big: [1024, 1024] } as const; type Shape = keyof typeof SHAPES;
+const shape = (w: number, h: number): Shape => (w <= 256 && h <= 256 ? 'small' : w > 300 && h <= 300 ? 'strip' : w <= 300 && h <= 700 ? 'tall' : 'big');
+function packet(map: Stack, lm: THREE.Texture, lit: Lit, scale: number, cut: boolean, moves: Float32Array | null): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    fog: true, defines: { ...(cut ? { CUT: 1 } : {}), ...(moves ? { MOVES: moves.length / 16 } : {}) }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: map }, lm: { value: lm }, uBase: lit.base, uLamps: lit.lamps, uScale: { value: scale }, ...(moves ? { uMove: { value: moves } } : {}) },
+    vertexShader: /* glsl */`attribute vec2 uvl; attribute vec3 kind; uniform vec3 uBase, uLamps; uniform float uScale; varying vec3 vUv; varying vec3 vLm, vTint;
+#ifdef MOVES
+uniform mat4 uMove[ MOVES ];
+#endif
+#include <fog_pars_vertex>
+void main(){ float k = kind.y; vUv = vec3( uv, kind.x ); vLm = vec3( uvl, k > 0. ? 0. : 1. ); vTint = k > 1. ? uLamps * k : k > 0. ? uBase * k : uBase * uScale; vec4 p = vec4( position, 1. );
+#ifdef MOVES
+  p = uMove[ int( kind.z + .5 ) ] * p;
+#endif
+  vec4 mvPosition = viewMatrix * p; gl_Position = projectionMatrix * mvPosition;
+#include <fog_vertex>
+}`,
+    fragmentShader: /* glsl */`uniform mediump sampler2DArray map; uniform sampler2D lm; varying vec3 vUv; varying vec3 vLm, vTint;
+#include <fog_pars_fragment>
+void main(){ vec4 t = texture( map, vUv );
+#ifdef CUT
+  if ( t.a < .5 ) discard;
+#endif
+  gl_FragColor = vec4( t.rgb * vTint * mix( vec3( 1. ), texture2D( lm, vLm.xy ).rgb, vLm.z ), 1. );
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+#include <fog_fragment>
+}` });
+}
+
+const ZERO = new THREE.Vector3();
+/** What stands in front is drawn first, so that nothing is painted that gets covered anyway. The camera never leaves the front. */
+function nearFirst(pos: Float32Array, index: Uint32Array | Uint16Array, kind: Float32Array, movers: Mover[]) {
+  const n = index.length / 3, far = new Float32Array(n), order = new Uint32Array(n), old = index.slice(); for (let i = 0; i < n; i++) { let d = 0; for (let k = 0; k < 3; k++) { const v = old[i * 3 + k] * 3, m = kind[v + 2] > 0 ? movers[kind[v + 2] - 1].base : ZERO; d += Math.hypot(pos[v] + m.x, pos[v + 1] + m.y - 1.3, pos[v + 2] + m.z - 6); } far[i] = d; order[i] = i; }
+  order.sort((a, b) => far[a] - far[b]); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) index[i * 3 + k] = old[order[i] * 3 + k];
+}
 
 export async function loadArena(id: string, base = import.meta.env.BASE_URL): Promise<Built> {
   const dir = `${base}assets/arenas/${id}/`; const [file, buf] = await Promise.all([fetch(dir + 'arena.json').then((r) => { if (!r.ok) throw new Error('no arena ' + id); return r.json() as Promise<ArenaFile>; }), fetch(dir + 'mesh.bin').then((r) => r.arrayBuffer())]);
-  const group = new THREE.Group(), mats: Built['mats'] = [], floors: THREE.Mesh[] = [], movers: Mover[] = []; const lm = await loadTexture(dir + 'light.webp', { channel: 1, mips: false });
-  const tex = new Map<string, THREE.Texture>(); await Promise.all([...new Set(Object.values(file.mats).map((m) => m.file))].map(async (f) => { tex.set(f, await loadTexture(`${base}assets/surfaces/${f}`, { wrap: true })); }));
-  const nodes = file.groups.map((g) => { if (!g) return group; const n = new THREE.Group(); n.position.set(...g.pivot); group.add(n); movers.push({ node: n, base: n.position.clone(), a: g }); return n; });
-  const made = new Map<string, THREE.MeshBasicMaterial>();
+  const group = new THREE.Group(), mats: Built['mats'] = [], floors: THREE.Mesh[] = [], movers: Mover[] = [], lit: Lit = { base: { value: new THREE.Color(1, 1, 1) }, lamps: { value: new THREE.Color(1, 1, 1) } };
+  const alone = (m: ArenaFile['meshes'][0]) => file.mats[m.mat].alpha === 2 || (m.mat === file.floor.mat && !file.groups[m.group]); // see-through things and the wet floor have their own materials
+  const files = new Map<string, { s: Shape; i: number }>(), lists: Record<Shape, string[]> = { small: [], strip: [], tall: [], big: [] }; for (const m of file.meshes) if (!alone(m)) { const d = file.mats[m.mat]; if (!files.has(d.file)) { const s = shape(d.w, d.h); files.set(d.file, { s, i: lists[s].length }); lists[s].push(d.file); } }
+  const url = (f: string) => `${base}assets/surfaces/${f}`, single = new Map<string, THREE.Texture>(), stacks = {} as Record<Shape, Stack>;
+  const [lm] = await Promise.all([loadTexture(dir + 'light.webp', { channel: 1, mips: false }), ...[...new Set(file.meshes.filter(alone).map((m) => file.mats[m.mat].file))].map(async (f) => { single.set(f, await loadTexture(url(f), { wrap: true })); }), ...(Object.keys(SHAPES) as Shape[]).filter((s) => lists[s].length).map(async (s) => { const k = s === 'big' && memory.half ? 0.75 : 1, [w, h] = SHAPES[s]; stacks[s] = await loadStack(`stack:${id}:${s}:${k}`, lists[s].map(url), w * k, h * k); /* phones with little memory get a little less of it to fill */ })]);
+  // what moves is not part of the scene itself; only its place is sent along
+  const holders = file.groups.map((g) => { if (!g) return null; const n = new THREE.Group(); n.position.set(...g.pivot); movers.push({ node: n, base: n.position.clone(), a: g }); return n; }), at = file.groups.map((g) => (g ? movers.findIndex((m) => m.a === g) : -1)), moves = movers.length ? new Float32Array(16 * (movers.length + 1)) : null; if (moves) moves[0] = moves[5] = moves[10] = moves[15] = 1; // number 0 stands still
+  const carry = () => { movers.forEach(({ node: n }, i) => { const o = (i + 1) * 16; if (!n.visible) { moves!.fill(0, o, o + 16); return; } n.updateMatrix(); moves!.set(n.matrix.elements, o); }); }; if (moves) carry();
+  const packs = new Map<string, { s: Shape; cut: boolean; list: ArenaFile['meshes'] }>(), made = new Map<string, THREE.MeshBasicMaterial>();
+  const geo = (m: ArenaFile['meshes'][0], lift: [number, number, number] | null) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, m.pos[0], m.pos[1]), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buf, m.uv[0], m.uv[1]), 2)); if (!file.mats[m.mat].emit) g.setAttribute('uv1', new THREE.BufferAttribute(new Uint16Array(buf, m.uv2[0], m.uv2[1]), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, m.index[0], m.index[1]), 1)); if (lift) g.translate(-lift[0], -lift[1], -lift[2]); g.computeBoundingSphere(); return g; };
   for (const m of file.meshes) {
-    const d = file.mats[m.mat]; let mat = made.get(m.mat); if (!mat) { mat = new THREE.MeshBasicMaterial({ map: tex.get(d.file)!, side: d.double ? THREE.DoubleSide : THREE.FrontSide, transparent: d.alpha === 2, alphaTest: d.alpha === 1 ? 0.5 : 0 }); const k = d.emit || 1; if (!d.emit) { mat.lightMap = lm; mat.lightMapIntensity = file.lightScale * Math.PI; } mat.color.setScalar(k); made.set(m.mat, mat); mats.push({ m: mat, k }); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, m.pos[0], m.pos[1]), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buf, m.uv[0], m.uv[1]), 2)); if (!d.emit) g.setAttribute('uv1', new THREE.BufferAttribute(new Uint16Array(buf, m.uv2[0], m.uv2[1]), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, m.index[0], m.index[1]), 1)); g.computeBoundingSphere();
-    const o = new THREE.Mesh(g, mat); const gr = file.groups[m.group]; if (gr) { g.translate(-gr.pivot[0], -gr.pivot[1], -gr.pivot[2]); g.computeBoundingSphere(); } nodes[m.group].add(o); if (m.mat === file.floor.mat && !gr) floors.push(o);
+    const d = file.mats[m.mat], gr = file.groups[m.group];
+    if (!alone(m)) { const s = files.get(d.file)!.s, key = `${s}|${d.alpha}`; let p = packs.get(key); if (!p) packs.set(key, (p = { s, cut: d.alpha === 1, list: [] })); p.list.push(m); continue; }
+    let mat = made.get(m.mat); if (!mat) { mat = new THREE.MeshBasicMaterial({ map: single.get(d.file)!, side: d.double ? THREE.DoubleSide : THREE.FrontSide, transparent: d.alpha === 2 }); const k = d.emit || 1; if (!d.emit) { mat.lightMap = lm; mat.lightMapIntensity = file.lightScale * Math.PI; } mat.color.setScalar(k); made.set(m.mat, mat); mats.push({ m: mat, k }); }
+    const o = new THREE.Mesh(geo(m, gr ? gr.pivot : null), mat), h = holders[m.group]; if (h) { h.add(o); if (!h.parent) group.add(h); } else { group.add(o); o.matrixAutoUpdate = false; } if (m.mat === file.floor.mat && !gr) floors.push(o);
   }
-  return { group, mats, floors, movers, file, textures: [lm, ...tex.values()] };
+  for (const p of packs.values()) {
+    let n = 0, ni = 0; for (const m of p.list) { n += m.pos[1] / 3; ni += m.index[1] * (file.mats[m.mat].double ? 2 : 1); } const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), uvl = new Uint16Array(n * 2), kind = new Float32Array(n * 3), index = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let o = 0, oi = 0;
+    for (const m of p.list) {
+      const c = m.pos[1] / 3, d = file.mats[m.mat], gr = file.groups[m.group]; pos.set(new Float32Array(buf, m.pos[0], m.pos[1]), o * 3); uv.set(new Float32Array(buf, m.uv[0], m.uv[1]), o * 2); if (!d.emit) uvl.set(new Uint16Array(buf, m.uv2[0], m.uv2[1]), o * 2); if (gr) for (let i = o; i < o + c; i++) for (let a = 0; a < 3; a++) pos[i * 3 + a] -= gr.pivot[a];
+      const layer = files.get(d.file)!.i, mv = at[m.group] + 1; for (let i = o; i < o + c; i++) { kind[i * 3] = layer; kind[i * 3 + 1] = d.emit; kind[i * 3 + 2] = mv; } const src = new Uint32Array(buf, m.index[0], m.index[1]); for (let i = 0; i < src.length; i++) index[oi + i] = src[i] + o; oi += src.length; if (d.double) { for (let i = 0; i < src.length; i += 3) { index[oi + i] = src[i] + o; index[oi + i + 1] = src[i + 2] + o; index[oi + i + 2] = src[i + 1] + o; } oi += src.length; } o += c;
+    }
+    nearFirst(pos, index, kind, movers);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uvl', new THREE.BufferAttribute(uvl, 2, true)); g.setAttribute('kind', new THREE.BufferAttribute(kind, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
+    const st = stacks[p.s], o3 = new THREE.Mesh(g, packet(st, lm, lit, file.lightScale, p.cut, moves)); o3.frustumCulled = false; o3.matrixAutoUpdate = false; o3.onBeforeRender = (r) => st.now(r); group.add(o3);
+  }
+  return { group, mats, floors, movers, lit, carry: moves ? carry : () => { /* nothing moves here */ }, file, textures: [lm, ...single.values(), ...Object.values(stacks)] };
 }
 
 /** everything that moves by itself: fans, swinging signs, gears, passing trains */
@@ -47,18 +105,17 @@ export function moveAll(ms: Mover[], t: number, dt: number, beat: number, excite
 /** a floor that mirrors the street: lamps smear in the wet, sharper in the puddles */
 export class Mirror {
   readonly target: THREE.WebGLRenderTarget; private cam = new THREE.PerspectiveCamera(); private mat = { value: new THREE.Matrix4() }; private tex: { value: THREE.Texture | null }; readonly on = { value: 0 };
-  constructor(private floors: THREE.Mesh[], wet: number, normal: THREE.Texture | null, size: number) {
+  constructor(private floors: THREE.Mesh[], wet: number, normal: THREE.Texture | null, size: number, puddles: THREE.Texture) {
     this.target = new THREE.WebGLRenderTarget(512, 256, { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.tex = { value: this.target.texture };
     for (const f of floors) { const m = (f.material as THREE.MeshBasicMaterial).clone(); f.material = m; m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uRef: this.tex, uRefMat: this.mat, uRefOn: this.on, uWet: { value: wet }, uNor: { value: normal }, uNs: { value: 1 / size } });
+      Object.assign(s.uniforms, { uRef: this.tex, uRefMat: this.mat, uRefOn: this.on, uWet: { value: wet }, uNor: { value: normal }, uNs: { value: 1 / size }, uPud: { value: puddles } });
       s.vertexShader = 'uniform mat4 uRefMat; varying vec4 vRef; varying vec3 vW;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vW = ( modelMatrix * vec4( transformed, 1. ) ).xyz; vRef = uRefMat * vec4( vW, 1. );');
-      s.fragmentShader = /* glsl */`uniform sampler2D uRef, uNor; uniform float uRefOn, uWet, uNs; varying vec4 vRef; varying vec3 vW;
-float h2( vec2 p ){ return fract( sin( dot( p, vec2( 41.3, 289.1 ) ) ) * 43758.5453 ); }
-float n2( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h2( i ), h2( i + vec2( 1, 0 ) ), f.x ), mix( h2( i + vec2( 0, 1 ) ), h2( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+      s.fragmentShader = /* glsl */`uniform sampler2D uRef, uNor, uPud; uniform float uRefOn, uWet, uNs; varying vec4 vRef; varying vec3 vW;
 ` + s.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`{
-  float pud = smoothstep( .46, .62, n2( vW.xz * .55 ) * .65 + n2( vW.xz * 1.7 + 7. ) * .35 ) * uWet; vec2 nr = ${normal ? 'texture2D( uNor, vW.xz * vec2( 1., -1. ) * uNs ).xy * 2. - 1.' : 'vec2( 0. )'}; nr *= 1. - pud * .9;
+  float pud = smoothstep( .46, .62, texture2D( uPud, ( vW.xz + vec2( 24., 16. ) ) / vec2( 48., 28. ) ).g * .28 + .4 ) * uWet; vec3 r = vec3( 0. ); float k = 0.;
+  if ( uRefOn > 0. ) { vec2 nr = ${normal ? 'texture2D( uNor, vW.xz * vec2( 1., -1. ) * uNs ).xy * 2. - 1.' : 'vec2( 0. )'}; nr *= 1. - pud * .9;
   vec3 V = normalize( cameraPosition - vW ); float fr = pow( 1. - max( V.y, 0. ), 3.2 ); vec2 q = vRef.xy / vRef.w + nr * .022; float lod = mix( 3.4, 1.2, pud );
-  vec3 r = vec3( 0. ); if ( uRefOn > 0. ) r = textureLod( uRef, q, lod ).rgb * .6 + textureLod( uRef, q + vec2( 0., .012 ), lod + 1. ).rgb * .4; r *= 1. + 1.7 * pow( min( 1., max( r.r, max( r.g, r.b ) ) ), 3. ); float k = uRefOn * uWet * mix( .16, .5, pud ) * ( .25 + 1.6 * fr );
+  r = textureLod( uRef, q, lod ).rgb * .6 + textureLod( uRef, q + vec2( 0., .012 ), lod + 1. ).rgb * .4; r *= 1. + 1.7 * pow( min( 1., max( r.r, max( r.g, r.b ) ) ), 3. ); k = uRefOn * uWet * mix( .16, .5, pud ) * ( .25 + 1.6 * fr ); }
   outgoingLight = outgoingLight * ( 1. - .38 * pud * uWet ) + r * k;
 }
 #include <opaque_fragment>`);
@@ -120,8 +177,20 @@ export function steam(at: [number, number, number][], time: { value: number }, c
   const per = 9, g = QUAD(), n = at.length * per, s = new Float32Array(n * 4), o = new Float32Array(n * 3); for (let i = 0; i < n; i++) { s.set([Math.random(), i / per % 1, Math.random(), Math.random()], i * 4); o.set(at[Math.floor(i / per)], i * 3); } g.setAttribute('s', new THREE.InstancedBufferAttribute(s, 4)); g.setAttribute('o', new THREE.InstancedBufferAttribute(o, 3)); g.instanceCount = n;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: time, c: { value: new THREE.Color(color) } }, vertexShader: 'attribute vec4 s; attribute vec3 o; uniform float t; varying vec2 u; varying float a; void main(){ float f = fract( s.y + t * .22 ); vec3 p = o + vec3( sin( t * .9 + s.x * 9. ) * .12 * f + .15 * f * f, f * 1.5, 0. ); vec4 v = viewMatrix * vec4( p, 1. ); float r = s.z * 6.28 + t * .3, z = .22 + f * .75; v.xy += mat2( cos( r ), -sin( r ), sin( r ), cos( r ) ) * position.xy * z; u = position.xy; a = smoothstep( 0., .15, f ) * ( 1. - f ) * .24; gl_Position = projectionMatrix * v; }', fragmentShader: 'uniform vec3 c; varying vec2 u; varying float a; void main(){ float r = length( u ) * 2.; gl_FragColor = vec4( c, a * pow( max( 0., 1. - r ), 1.3 ) ); }' })); m.frustumCulled = false; m.renderOrder = 4; return m;
 }
+/** Paints the sky once into a picture; weak phones then only look it up. Clouds and stars stand still there. */
+export function still(m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, r: THREE.WebGLRenderer, dim: { value: number }): { mat: THREE.ShaderMaterial; dispose(): void } {
+  const t = new THREE.WebGLRenderTarget(2048, 512, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping }), src = m.material, one = { value: 1 };
+  // the picture spans all directions from a little below the horizon up to straight above; square roots keep the dark blues smooth
+  const q = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { ...src.uniforms, dd: one }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4( position.xy * 2., 0., 1. ); }', fragmentShader: src.fragmentShader.replace('varying vec3 p;', 'varying vec2 v;').replace('vec3 d = normalize( p );', 'float ya = v.y * 1.02 - .02, xa = v.x * 6.2831853; vec3 d = vec3( sin( xa ) * sqrt( 1. - ya * ya ), ya, cos( xa ) * sqrt( 1. - ya * ya ) );').replace(/gl_FragColor = vec4\( k \* dd, 1\. \);[\s\S]*$/, 'gl_FragColor = vec4( sqrt( k * .4 ) + ( h( vec3( gl_FragCoord.xy, 1. ) ) - .5 ) / 255., 1. ); }') });
+  const scene = new THREE.Scene(), card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), q); card.frustumCulled = false; scene.add(card); const old = r.getRenderTarget(), sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.setRenderTarget(t); r.render(scene, new THREE.Camera()); r.setRenderTarget(old); r.shadowMap.autoUpdate = sh; q.dispose(); card.geometry.dispose();
+  const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { map: { value: t.texture }, dd: dim }, vertexShader: src.vertexShader, fragmentShader: `uniform sampler2D map; uniform float dd; varying vec3 p; void main(){ vec3 d = normalize( p ); float x = atan( d.x, d.z ) / 6.2831853; vec3 k = textureLod( map, vec2( x, ( max( d.y, -.02 ) + .02 ) / 1.02 ), 0. ).rgb; gl_FragColor = vec4( k * k * 2.5 * dd, 1. );
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
+  return { mat, dispose() { t.dispose(); mat.dispose(); } };
+}
 /** night or morning sky with stars and an optional moon */
-export function sky(d: NonNullable<ArenaFile['sky']>, time: { value: number }, dim: { value: number }): THREE.Mesh {
+export function sky(d: NonNullable<ArenaFile['sky']>, time: { value: number }, dim: { value: number }): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const mo = d.moon ?? [0, 0, 0, 0], su = d.sun ?? [0, 1, 0]; const m = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: new THREE.Color(d.top) }, b: { value: new THREE.Color(d.mid) }, c: { value: new THREE.Color(d.low) }, st: { value: d.stars ?? 0 }, mo: { value: new THREE.Vector4(...mo) }, su: { value: new THREE.Vector4(su[0], su[1], su[2], d.sun ? 1 : 0) }, cd: { value: d.clouds ?? 0 }, t: time, dd: dim }, vertexShader: 'varying vec3 p; void main(){ p = normalize( position ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); gl_Position.z = gl_Position.w * .999999; /* behind everything */ }', fragmentShader: /* glsl */`uniform vec3 a, b, c; uniform float st, t, dd, cd; uniform vec4 mo, su; varying vec3 p; float h( vec3 q ){ return fract( sin( dot( q, vec3( 12.99, 78.23, 37.7 ) ) ) * 43758.5 ); }
 float n3( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h( vec3( i, 0. ) ), h( vec3( i + vec2( 1, 0 ), 0. ) ), f.x ), mix( h( vec3( i + vec2( 0, 1 ), 0. ) ), h( vec3( i + vec2( 1, 1 ), 0. ) ), f.x ), f.y ); }
 void main(){ vec3 d = normalize( p ); float y = d.y; vec3 k = mix( c, b, smoothstep( -.04, .2, y ) ); k = mix( k, a, smoothstep( .16, .62, y ) ); vec3 q = floor( d * 130. ); float s = step( .9965, h( q ) ) * smoothstep( .06, .3, y ); k += s * st * ( .5 + .5 * sin( t * 2. + h( q + 3. ) * 20. ) );

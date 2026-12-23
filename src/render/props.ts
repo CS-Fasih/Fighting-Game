@@ -29,7 +29,7 @@ export function propMesh(parts: Part[], line = 1.5): THREE.Group {
 const lathe = (pts: [number, number][], seg = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
 const tube = (pts: [number, number, number][], r: number, seg = 24, rad = 8) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), seg, r, rad);
 const flat = (s: THREE.Shape, d: number, bevel: number, seg = 3) => new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: seg, curveSegments: 18 }).translate(0, 0, -d / 2);
-const both = (g: THREE.Group) => { g.children.forEach((m) => { const mt = (m as THREE.Mesh).material as THREE.Material; if (mt instanceof THREE.MeshStandardMaterial) mt.side = THREE.DoubleSide; }); return g; };
+const both = (g: THREE.Group) => { g.children.forEach((m) => { const mt = (m as THREE.Mesh).material as THREE.Material; if (mt instanceof THREE.MeshStandardMaterial || (mt as THREE.Material & { userData: { u?: unknown } }).userData.u) mt.side = THREE.DoubleSide; }); return g; };
 const STEEL = 0xb9c2cf, BRASS = 0xe8b84a, WOOD = 0xa9713c, DARK = 0x22222c;
 
 export const PROPS: Record<string, () => THREE.Group> = {
@@ -100,7 +100,7 @@ export function softGlow(): THREE.Texture {
 }
 /** gives back the graphics memory of something that was made on the spot. Materials stay, because their programs are shared */
 export function free(o: THREE.Object3D) {
-  o.removeFromParent(); o.traverse((c) => { const m = c as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const t = (m.material as THREE.MeshBasicMaterial).map as THREE.CanvasTexture | null | undefined; if (t?.isCanvasTexture) t.dispose(); });
+  o.removeFromParent(); o.traverse((c) => { const m = c as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const t = ((m.material as THREE.MeshBasicMaterial).map ?? (m.material as THREE.ShaderMaterial).uniforms?.map?.value) as THREE.CanvasTexture | null | undefined; if (t?.isCanvasTexture) t.dispose(); });
 }
 export function glowSprite(color: THREE.ColorRepresentation, size: number, opacity = 1): THREE.Sprite {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softGlow(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(size); return sp;

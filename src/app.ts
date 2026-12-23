@@ -36,13 +36,17 @@ export class App {
     if (Capacitor.isNativePlatform()) { void Native.addListener('backButton', () => this.key('back')); void Native.addListener('pause', () => { this.pause(true); audio.sleep(true); flush(); }); void Native.addListener('resume', () => audio.sleep(false)); }
     // the phone took the graphics memory away while the game was in the background: start fresh, progress is saved
     this.canvas.addEventListener('webglcontextlost', () => { flush(); const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); window.setTimeout(again, 400); });
-    this.last = performance.now(); const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0, (t - this.last) / 1000)); this.last = t; this.step(dt); }; requestAnimationFrame(loop);
+    this.last = performance.now(); const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0, (t - this.last) / 1000)); this.last = t; if (dt > 0.004 && dt < 0.03) { const v = this.view; v.period += (Math.min(dt, v.period * 1.15) - v.period) * 0.05; } this.step(dt); }; requestAnimationFrame(loop);
   }
-  applySettings() { const s = save().set; audio.volumes(s); this.pad.prefs = s; this.pad.place(); this.view.setQuality(s.quality); this.lobby.mirrorOn = this.view.level !== 'low'; this.fps.classList.toggle('on', s.fps); }
+  applySettings() { const s = save().set; audio.volumes(s); this.pad.prefs = s; this.pad.place(); this.view.setQuality(s.quality); this.lobby.rich(this.view.level !== 'low'); this.fps.classList.toggle('on', s.fps); }
 
+  private work = 0;
   private step(dt: number) {
+    const began = performance.now(); this.turn(dt); this.work += performance.now() - began;
+    if (save().set.fps) { this.fpsT += dt; if (++this.fpsN === 30) { const v = this.view, c = this.canvas; this.fps.textContent = `${Math.round(30 / this.fpsT)} fps  |  game ${(this.work / 30).toFixed(1)} ms  |  chip ${v.speed.picture ? v.speed.picture.toFixed(1) + (v.speed.small !== v.speed.picture ? ' / ' + v.speed.small.toFixed(1) : '') + ' ms' : '-'}  |  ${c.width} x ${c.height} ${v.level}  |  ${v.chip}`; this.fpsN = this.fpsT = this.work = 0; } }
+  }
+  private turn(dt: number) {
     this.input.pollMenu(); if (this.fight) this.fight.tick(dt); else if (!this.busy) this.lobby.frame(dt); this.screen?.tick?.(dt); const touch = this.input.lastUsed === 'touch'; this.pad.el.classList.toggle('on', !!this.fight && !this.locked && touch);
-    if (save().set.fps) { this.fpsT += dt; if (++this.fpsN === 30) { this.fps.textContent = Math.round(30 / this.fpsT) + ' fps'; this.fpsN = this.fpsT = 0; } }
   }
   private key(k: 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause') {
     if (this.fight && !this.locked && !topModal()) { if (k === 'pause' || k === 'back') this.pause(); return; } const m = topModal(), root = m ? m.el : this.pauseEl ? this.over : this.ui;
@@ -60,11 +64,11 @@ export class App {
     if (this.busy) return; this.busy = true; this.locked = true; const old = this.screen; old?.leave?.(); this.screen = null; const ids = o.cfg.chars.filter((c) => c >= 0).map((c) => ROSTER[c].id); let vs: ReturnType<typeof versusCard> | null = null;
     if (card) { vs = versusCard(o); this.over.append(vs.el); void vs.el.offsetWidth; vs.el.classList.add('on'); audio.sfx('stamp', 0.9); audio.music(null, 0.3); await wait(380); } else await this.shutter(true);
     old?.el.remove(); clear(this.ui); this.stopFight(); this.lobby.clear(); const t0 = performance.now();
-    try { await Promise.all([this.view.load(o.cfg, o.looks), audio.cast([...new Set(ids)])]); if (vs) { vs.speak(); await Promise.race([wait(Math.max(0, 2500 - (performance.now() - t0))), vs.skipped]); } }
+    try { await Promise.all([this.view.load(o.cfg, o.looks), audio.cast([...new Set(ids)]), this.hud.ready(ids)]); if (vs) { vs.speak(); await Promise.race([wait(Math.max(0, 2500 - (performance.now() - t0))), vs.skipped]); } }
     catch (e) { console.error(e); this.busy = false; vs?.el.remove(); await this.shutter(false); this.afterFight && this.go(this.afterFight); return; }
     const f = (this.fight = new Fight(this, o)); this.hud.reset(f.cur, o.names); this.hud.el.classList.add('on'); this.pad.release(); this.pad.place(); f.tick(1 / 60); this.locked = false; this.busy = false; if (vs) { vs.el.classList.add('gone'); audio.sfx('dash', 0.6, { rate: 0.8 }); window.setTimeout(() => vs.el.remove(), 420); } else await this.shutter(false);
   }
-  private stopFight() { for (const e of this.hud.el.querySelectorAll('.trainbar,.lesson')) e.remove(); this.pauseEl?.close(); this.pauseEl = null; this.fight = null; this.hud.el.classList.remove('on'); this.hud.film(false); this.pad.release(); this.view.unload(); audio.hush(); audio.dim(false); }
+  private stopFight() { for (const e of this.hud.el.querySelectorAll('.trainbar,.lesson')) e.remove(); this.pauseEl?.close(); this.pauseEl = null; this.fight = null; this.hud.el.classList.remove('on'); this.hud.film(false); this.pad.release(); this.view.unload(); this.lobby.rich(this.view.level !== 'low'); audio.hush(); audio.dim(false); }
   /** leave the arena and show a menu */
   async leave(to: MakeScreen, ad = false) { if (this.busy) return; this.busy = true; this.locked = true; await this.shutter(true); this.stopFight(); this.screen?.leave?.(); clear(this.ui); this.screen = null; if (ad) await betweenFights(); this.busy = false; this.go(to); await this.shutter(false); }
 

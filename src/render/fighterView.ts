@@ -14,6 +14,7 @@ import { light } from './shade';
 import { ALL, ARM_LEAD, ARM_REAR, B, Body, UPPER } from './skeleton';
 import { solve } from './solve';
 
+const NECK_HEAD = [B.neck, B.head], ONLY_HEAD = [B.head];
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const out = (t: number) => 1 - (1 - t) * (1 - t);
 const inn = (t: number) => t * t * (0.35 + 0.65 * t);
@@ -48,10 +49,13 @@ export class FighterView {
     this.ice = new THREE.Mesh(new THREE.IcosahedronGeometry(0.72, 1).scale(0.85, 1.35, 0.8), new THREE.MeshPhysicalMaterial({ color: 0xa9e6ff, transparent: true, opacity: 0.42, roughness: 0.08, metalness: 0, emissive: 0x1d5f88, flatShading: true, depthWrite: false })); this.ice.position.y = 0.92; this.ice.visible = false; this.group.add(this.ice);
     this.bubble = new THREE.Mesh(new THREE.SphereGeometry(1.0, 32, 24), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: light.uTime }, vertexShader: 'varying vec3 n,v;void main(){n=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'uniform float t;varying vec3 n,v;void main(){float f=1.-abs(dot(n,v));vec3 c=.5+.5*cos(6.28*(f*1.4+vec3(0.,.33,.67))+t*2.);gl_FragColor=vec4(c*pow(f,2.2)*.8+pow(max(dot(n,normalize(vec3(-.4,.7,.6))),0.),40.),1.);}' })); this.bubble.visible = false; this.bubble.position.y = 0.95; this.group.add(this.bubble);
     this.wear(d.id, J); rig.settle();
+    // the whole body is brought up to date once per picture, at the end of update() or show(); the 3D library would do it a second time
+    const all = this.group.updateMatrixWorld.bind(this.group); rig.at = this.group.position; this.fresh = () => { all(true); for (const [h, b] of this.hooks) { h.matrixWorld.copy(b.matrixWorld); for (const c of h.children) c.updateMatrixWorld(true); } }; this.group.updateMatrixWorld = () => { /* see fresh */ };
   }
+  private fresh: () => void; /** things worn on a bone */ private hooks: [THREE.Group, THREE.Bone][] = [];
   /** things a fighter always has on */
   private wear(id: string, J: ModelAsset['meta']['joints']) {
-    const rig = this.model.rig, on = (bone: string, o: THREE.Object3D) => { this.own.push(o); rig.bones[rig.id(bone)].add(o); }, at = (n: string) => new THREE.Vector3(...J[n]);
+    const rig = this.model.rig, on = (bone: string, o: THREE.Object3D) => { this.own.push(o); const hook = new THREE.Group(); hook.add(o); this.group.add(hook); this.hooks.push([hook, rig.bones[rig.id(bone)]]); }, at = (n: string) => new THREE.Vector3(...J[n]);
     if (id === 'joule') for (const S of ['L', 'R'] as const) { const a = at('fore' + S), b = at('hand' + S), col = S === 'L' ? 0xff7a1a : 0xff3fa4; const g = neonCoil(col, 0.13, 0.05); g.quaternion.setFromUnitVectors(Y, b.clone().sub(a).normalize()); g.position.copy(b.sub(a).multiplyScalar(0.8)); const s = glowSprite(col, 0.42, 0.45); g.add(s); g.userData.sprite = s; on('fore' + S, g); this.coils.push(g); }
     if (id === 'lullaby') { const top = J.top[1] - J.head[1], h = PROPS.headphones(); h.position.set(0, top * 0.42, 0); h.scale.setScalar(top * 3.6); on('head', h); for (const x of [-0.2, 0.2]) { const s = glowSprite(0x5ef2ff, 0.3, 0.5); s.position.set(x, 0, 0); h.add(s); this.cups.push(s); } }
     if (id === 'broth') { this.wokBack = PROPS.wok(); this.wokBack.position.set(0, 0.02, -0.34); this.wokBack.rotation.y = Math.PI; on('chest', this.wokBack); }
@@ -85,9 +89,11 @@ export class FighterView {
 
   /** hand-made attack: wind-up, contact and follow-through on the move's own frame data */
   private handmade(m: Move, clip: Clip, k: number, base: Pose, at: number, end: number) {
+    if (this.madeFor === m && this.madeOn === base && this.madeKey === this.nowKey && this.keys.length) { this.sample(k, this.pose); solve(this.pose, this.goal); return; } this.madeFor = m; this.madeOn = base; this.madeKey = this.nowKey;
     this.keys.length = 0; const T = m.total; this.put(0, null, io, base); this.put(Math.max(1.5, at * 0.52), clip.w, out, base); for (const [f, p] of clip.extra ?? []) if (f * T < at - 1) this.put(f * T, p, io, base); this.put(Math.max(2.5, at - 0.6), clip.c, inn, base);
     const hold = end + (T - end) * (clip.hold ?? 0.08); this.put(hold, clip.c, io, base); if (clip.f) this.put(hold + Math.min(9, (T - hold) * 0.42), { ...clip.c, ...clip.f }, out, base); for (const [f, p] of clip.extra ?? []) if (f * T > hold + 2) this.put(f * T, { ...p }, io, base); this.put(T, null, io, base); this.sample(k, this.pose); solve(this.pose, this.goal);
   }
+  private madeFor: Move | null = null; private madeOn: Pose | null = null; private madeKey = ''; private nowKey = '';
   /** recorded attack: the blow of the recording lands on the frame the engine checks */
   private recorded(name: string, k: number, at: number, end: number, T: number, hold: number, skip: number, out_: Body, back = true) {
     const e = motionInfo(name)!, first = e.hit * skip, stay = end + (T - end) * hold; let f: number; if (k <= at) { const t = clamp01(k / Math.max(1, at)); f = first + (e.hit - first) * (0.62 * t + 0.38 * t * t); } else if (k <= stay) f = e.hit + ((k - at) / Math.max(1, stay - at)) * 1.6; else f = e.hit + 1.6 + (e.n - 1 - e.hit - 1.6) * clamp01((k - stay) / Math.max(1, T - stay));
@@ -111,7 +117,10 @@ export class FighterView {
   /** the winner looks at the player, not at their own shoes */
   private meetEye(o: Body, k: number) { for (const [i, t] of [[B.neck, k * 0.5], [B.head, k]] as const) { const n = i * 4; qa.set(o.q[n], o.q[n + 1], o.q[n + 2], o.q[n + 3]).slerp(qb.set(-0.02, 0.07, 0, 1).normalize(), t); o.q[n] = qa.x; o.q[n + 1] = qa.y; o.q[n + 2] = qa.z; o.q[n + 3] = qa.w; } }
 
-  private setTool(name: string) { if (name === this.toolName) return; if (this.tool) this.tool.visible = false; this.toolName = name; this.tool = null; if (name && PROPS[name]) { if (!this.toolCache[name]) this.own.push((this.toolCache[name] = PROPS[name]())); this.tool = this.toolCache[name]; if (!this.tool.parent) this.group.add(this.tool); this.tool.visible = true; } }
+  private setTool(name: string) { if (name === this.toolName) return; if (this.tool) this.tool.visible = false; this.toolName = name; this.tool = null; if (name && PROPS[name]) { this.make(name); this.tool = this.toolCache[name]; this.tool.visible = true; } }
+  private make(name: string) { if (this.toolCache[name]) return; const t = (this.toolCache[name] = PROPS[name]()); this.own.push(t); t.visible = false; this.group.add(t); }
+  /** makes everything this fighter may ever take into their hands, before the fight */
+  pack() { for (const n of [this.look.tool, ...Object.values(this.look.tools ?? {})]) if (n && PROPS[n]) this.make(n); }
 
   /** what the body should do right now; returns a key that changes whenever a new action starts */
   private act(s: Match, f: Fighter, o: Fighter, a: number): string {
@@ -131,7 +140,7 @@ export class FighterView {
       case St.PreJump: case St.Land: setPose(g, S, { hy: 0.58, cl: 22, nl: 4, lx: 0.2, ly: -0.4, rx: 0.05, ry: -0.45, bp: 24 }); done(); this.planted = 1; break;
       case St.Air: { const up = clamp01((f.vy / 1000) * 0.5 + 0.5); setPose(g, S, { hy: 0.96, ax: 0.2, ay: 0.2 + 0.4 * up, bx: -0.24, by: 0.12 + 0.34 * up, ap: 34, bp: 44, cl: 10, lx: 0.46, ly: 0.1 + 0.3 * (1 - up), rx: 0.2, ry: 0.1 + 0.4 * (1 - up) }); done(); break; }
       case St.Atk: {
-        const m = ROSTER[f.c].moves[f.mv]; key = 'm' + f.n; if (!m) { stand(); done(); break; }
+        const m = ROSTER[f.c].moves[f.mv]; key = this.nowKey = 'm' + f.n; if (!m) { stand(); done(); break; }
         const base = m.air ? setPose(this.from2, S, { hy: 0.96, ax: 0.2, ay: 0.4, bx: -0.24, by: 0.3, ap: 34, bp: 44, cl: 10 }) : S; this.attack(m, f.mf + a - 1, base); this.mood = 'fierce';
         if (m.anim === 'dig' && f.mf > 14 && f.mf < 47) G.hip[1] -= 3.6; if (m.anim === 'tele' && f.mf > 9 && f.mf < 16) G.hip[1] -= 5; break;
       }
@@ -214,8 +223,8 @@ export class FighterView {
     if (f.st !== St.Frozen) { if (this.blend < 1) { this.blend = Math.min(1, this.blend + dt / this.blendLen); this.cur.mix(this.from, G, io(this.blend)); } else this.cur.copy(G); }
 
     // weight: blows shove the body, heads lag behind
-    for (const q of [this.lean, this.twist, this.nod, this.shakeHead, this.sink]) q.step(dt); const C2 = this.cur, soft = this.b2.copy(C2); const ln = clampA(this.lean.x, 0.7), tw = clampA(this.twist.x, 0.7), nd = clampA(this.nod.x, 0.9), sk = clampA(this.shakeHead.x, 0.8);
-    if (Math.abs(ln) + Math.abs(tw) + Math.abs(nd) + Math.abs(sk) > 0.004) { soft.turn(UPPER, 0, tw * 0.5, -ln * 0.55).turn(UPPER_CHEST, 0, tw * 0.5, -ln * 0.45).turn([B.neck, B.head], 0, sk * 0.5, -nd * 0.5).turn([B.head], 0, sk * 0.5, -nd * 0.5); } soft.hip[1] += Math.max(-0.16, Math.min(0.03, this.sink.x));
+    this.lean.step(dt); this.twist.step(dt); this.nod.step(dt); this.shakeHead.step(dt); this.sink.step(dt); const C2 = this.cur, soft = this.b2.copy(C2); const ln = clampA(this.lean.x, 0.7), tw = clampA(this.twist.x, 0.7), nd = clampA(this.nod.x, 0.9), sk = clampA(this.shakeHead.x, 0.8);
+    if (Math.abs(ln) + Math.abs(tw) + Math.abs(nd) + Math.abs(sk) > 0.004) { soft.turn(UPPER, 0, tw * 0.5, -ln * 0.55).turn(UPPER_CHEST, 0, tw * 0.5, -ln * 0.45).turn(NECK_HEAD, 0, sk * 0.5, -nd * 0.5).turn(ONLY_HEAD, 0, sk * 0.5, -nd * 0.5); } soft.hip[1] += Math.max(-0.16, Math.min(0.03, this.sink.x));
 
     const shake = f.stop > 0 && (f.st === St.HitS || f.st === St.HitC || f.st === St.AirHit || f.st === St.Ko || f.st === St.BlockS || f.st === St.BlockC || f.st === St.Cine) ? (f.stop & 1 ? 1 : -1) * 0.02 * Math.min(1.6, f.stop / 6) : 0; this.group.position.set(x + shake, y, this.zOff);
     // the last hand's breadth: the fist or foot goes exactly where the opponent is
@@ -227,12 +236,12 @@ export class FighterView {
 
     // hands and tools
     let tool = this.look.tool ?? ''; const m = f.st === St.Atk && f.mv >= 0 ? ROSTER[f.c].moves[f.mv] : null; if (m && this.look.tools?.[m.anim] && !(m.anim === 'wT' && !m.cmd.includes('S') && this.id === 'latch')) tool = this.look.tools[m.anim]; if (f.st === St.Cine && f.mv >= 0) { const sm = ROSTER[f.c].moves[f.mv]; if (this.look.tools?.[sm.anim]) tool = this.look.tools[sm.anim]; } if (f.st === St.Grab || f.st === St.Bubble) tool = tool === this.look.tool ? tool : '';
-    this.setTool(tool); this.group.updateMatrixWorld(true); this.readTips(face); if (this.tool) this.placeTool(face, this.tips); const pad = m?.anim === 'dbl' && this.id === 'stat' && m.cmd === 'S'; for (const p of this.paddles) p.visible = pad; if (this.wokBack) this.wokBack.visible = this.toolName !== 'wok';
+    this.setTool(tool); this.fresh(); this.readTips(face); if (this.tool) { this.placeTool(face, this.tips); this.tool.updateMatrixWorld(true); } const pad = m?.anim === 'dbl' && this.id === 'stat' && m.cmd === 'S'; for (const p of this.paddles) p.visible = pad; if (this.wokBack) this.wokBack.visible = this.toolName !== 'wok';
 
     // looks: flashes, power glow, status effects
     this.flash = Math.max(0, this.flash - dt * 7); const pulse = 0.5 + 0.5 * Math.sin(this.clock * 9); let fl = this.flash * 0.8, col = this.flashColor;
     if (f.st === St.Frozen) { fl = 0.45; col = C.set(0x9fe8ff); } else if (f.burn > 0 && fl < 0.1) { fl = 0.1 + 0.1 * pulse; col = C.set(0xff6a1a); } else if (f.pois > 0 && fl < 0.1) { fl = 0.12 + 0.08 * pulse; col = C.set(0x74e34a); } else if (f.slow > 0 && fl < 0.1) { fl = 0.14; col = C.set(0xffd75e); } this.model.flash(col, Math.min(0.8, fl));
-    const over = f.hp * 4 <= 1000 && f.hp > 0, gm = this.glow.material as THREE.SpriteMaterial, want = f.pow > 0 ? 0.42 : over ? 0.2 + 0.12 * pulse : 0; gm.opacity += (want - gm.opacity) * Math.min(1, dt * 8); gm.color.set(over && f.pow <= 0 ? 0xff3b2f : ROSTER[f.c].accent);
+    const over = f.hp * 4 <= 1000 && f.hp > 0, gm = this.glow.material as THREE.SpriteMaterial, want = f.pow > 0 ? 0.42 : over ? 0.2 + 0.12 * pulse : 0; gm.opacity += (want - gm.opacity) * Math.min(1, dt * 8); this.glow.visible = gm.opacity > 0.01; gm.color.set(over && f.pow <= 0 ? 0xff3b2f : ROSTER[f.c].accent);
     this.ice.visible = f.st === St.Frozen; this.bubble.visible = f.st === St.Bubble; if (this.bubble.visible) this.bubble.scale.set(1 + 0.03 * Math.sin(this.clock * 5), 1 + 0.03 * Math.cos(this.clock * 5), 1);
     for (const g of this.coils) { const on = 0.45 + f.r0 * 0.12 + (f.r0 >= 5 ? 0.3 * pulse : 0); ((g.userData.glow as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = on * 0.8; (g.userData.sprite as THREE.Sprite).material.opacity = on * 0.6; (g.userData.sprite as THREE.Sprite).scale.setScalar(0.34 + f.r0 * 0.09); }
     if (this.cups.length) { const p = 1 - (s.f % BEAT) / BEAT; for (const c of this.cups) { c.material.opacity = 0.25 + 0.75 * p * p; c.scale.setScalar(0.22 + 0.26 * p * p); } } this.expression(dt); this.ground(x, y);
@@ -253,10 +262,10 @@ export class FighterView {
   /** put the fighter somewhere without a simulation, e.g. on the select screen */
   show(p: PosePart, face: 1 | -1, dt: number, tool = this.look.tool ?? '') {
     this.clock += dt; const L = this.look, b = this.clock * L.tempo * 3.2, bob = Math.sin(b * (L.bounce > 0.025 ? 2 : 1)) * L.bounce; setPose(this.pose, this.stance, p); this.pose.hy += bob * 0.7; this.pose.ly += bob; this.pose.ry += bob; solve(this.pose, this.goal); this.goal.fist[0] = L.ol ? 0 : 1; this.goal.fist[1] = L.or ? 0 : 1; this.alive(this.goal, 0.75);
-    this.cur.mix(this.cur, this.goal, Math.min(1, dt * 8)); this.model.rig.apply(this.cur, face, dt); this.setTool(tool); this.group.updateMatrixWorld(true); this.readTips(face); if (this.tool) this.placeTool(face, this.tips); this.mood = 'proud'; this.expression(dt); this.shadow.visible = true; this.shadow.position.set(this.group.position.x, this.group.position.y + 0.012, this.group.position.z);
+    this.cur.mix(this.cur, this.goal, Math.min(1, dt * 8)); this.model.rig.apply(this.cur, face, dt); this.setTool(tool); this.fresh(); this.readTips(face); if (this.tool) { this.placeTool(face, this.tips); this.tool.updateMatrixWorld(true); } this.mood = 'proud'; this.expression(dt); this.shadow.visible = true; this.shadow.position.set(this.group.position.x, this.group.position.y + 0.012, this.group.position.z);
   }
   snap() { this.cur.copy(this.goal); this.blend = 1; this.model.rig.settle(); }
-  dispose() { this.shadow.removeFromParent(); this.shadow.geometry.dispose(); this.group.removeFromParent(); this.own.forEach(free); this.model.dispose(); }
+  dispose() { this.shadow.removeFromParent(); this.shadow.geometry.dispose(); this.group.removeFromParent(); this.own.forEach(free); this.ice.geometry.dispose(); this.bubble.geometry.dispose(); this.model.dispose(); }
   /** tools and trinkets made for this fighter */
   private own: THREE.Object3D[] = [];
 }

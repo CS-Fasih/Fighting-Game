@@ -21,6 +21,8 @@ Every fighter is a complete 3D model with a skeleton, soft skin and a moving fac
 3. **Head.** `makehead.sh NAME` does the same for the portrait at higher detail, fits the head to the body, cuts the lips open, adds mouth, teeth and tongue and creates the expressions `shut`, `angry`, `open`, `teeth`, `smile` and `sad`.
 4. Add the name to `MODELS` in `src/render/models.ts`.
 
+5. `tools/fighters/swift.py NAME` paints folds, relief and gloss into one picture. Weak phones use it with the quick light in `swift()` in `src/render/shade.ts` instead of the three pictures of the film light.
+
 `redo.sh NAME HEIGHT` repeats everything after the sculpting, `headonly.sh NAME` only the head. `makefan.sh` makes the small spectators.
 
 What to look at when something is wrong:
@@ -50,6 +52,17 @@ What breaks loose when somebody crashes into the edge (planks, cans, parcels, sa
 
 The replay of the last knockout is in `src/game/replay.ts`; its camera is `film` in `src/render/gameView.ts`.
 
+## Keeping it smooth
+
+A picture may take 16 ms, on the cheapest phone too. What helps with that:
+
+* The solid parts of a place go to the graphics chip in three or four packets (`packet` in `src/render/arena.ts`), not one by one.
+* Behind the loading shutter everything that can appear in the fight is drawn once (`rehearse` in `src/render/gameView.ts`). Whatever is only created during a fight freezes the picture for a moment.
+* Then the game measures how long the phone needs for one picture (`tune`) and chooses the size of the picture and the level.
+* Health bars touch the page only when a value changes (`Bar` in `src/ui/hud.ts`).
+
+Settings, "Show frame rate" shows pictures per second, the time of the game and of the graphics chip, the size of the picture and the name of the chip.
+
 ## Look at your changes
 
 With `npm run dev` running:
@@ -64,12 +77,13 @@ With `npm run dev` running:
 | `/dev/show.html`, `/dev/show.html?small=1` | all big and small props |
 | `/dev/poster.html?who=joule:0:0:win0` | a fighter on a clear background |
 
-Three programs play the game by themselves in a browser (they need Playwright and `npm run dev`):
+Four programs play the game by themselves in a browser (they need Playwright and `npm run dev`):
 
 | Program | Checks |
 |---|---|
 | `node tools/check/finale.mjs` | the boss fight through the real menus: fight, replay, report, sunrise |
 | `node tools/check/online.mjs quick end` | two phones find each other, fight to the end and play again (also `room leave`, `team`; needs `npm run server:dev`) |
+| `node tools/check/phone.mjs "Mali-G52 MC2"` | menus and a fight as on a phone with this graphics chip, and what the game decides for it |
 | `node tools/check/soak.mjs` | many fights in a row; the graphics memory must not grow |
 
 ## Sound
