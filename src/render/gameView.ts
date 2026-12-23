@@ -5,6 +5,7 @@ import { BEAT } from '../sim/traits';
 import { M, Ph, St, type GameEvent, type Match, type MatchCfg } from '../sim/types';
 import { INTRO_FIRST } from '../sim/engine';
 import { FighterView } from './fighterView';
+import { Debris } from './debris';
 import { Fx, Spectacle } from './fx';
 import { loadModel, loadTint, setLight, type ModelAsset } from './actor';
 import { begin, prime } from './assets';
@@ -26,7 +27,7 @@ const io = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 -
 /** Renders a match. It only ever reads the simulation. */
 export class GameView {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80);
-  readonly sun = new Sun(); readonly fx = new Fx(); private show = new Spectacle(this.fx); stage: Stage | null = null; views: (FighterView | null)[] = [null, null, null, null]; private trails: (Trail | null)[] = [];
+  readonly sun = new Sun(); readonly fx = new Fx(); private show = new Spectacle(this.fx); stage: Stage | null = null; private debris: Debris | null = null; views: (FighterView | null)[] = [null, null, null, null]; private trails: (Trail | null)[] = [];
   private pos = new THREE.Vector3(0, 1.3, 6); private look = new THREE.Vector3(0, 1.05, 0); private mode = ''; private time = 0; private shakeT = 0; private dark = 0; private punch = 0;
   private quality: Quality = 'high'; private scale = 1; private slow = 0; private cineSeed = 0; showFps = 0;
 
@@ -38,7 +39,7 @@ export class GameView {
   setQuality(want: Quality | 'auto') { this.auto = want === 'auto'; if (want === 'auto') { this.best ??= guess(this.renderer); want = this.best; } setMemory(want); this.use(want); }
   get level() { return this.quality; }
   private auto = false; private best: Quality | null = null;
-  private use(q: Quality) { this.quality = q; this.scale = 1; this.slow = 0; this.resize(); this.sun.quality(q); setLight(q !== 'high'); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; }
+  private use(q: Quality) { this.quality = q; this.scale = 1; this.slow = 0; this.resize(); this.sun.quality(q); setLight(q !== 'high'); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; this.debris?.lines(q !== 'low'); }
   resize() {
     const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.4 : 0.95;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value); this.stage?.mirror?.size(this.quality === 'high' ? 320 : 160, w / h);
@@ -49,10 +50,11 @@ export class GameView {
     await prime(this.renderer, [...(stage as Stage).textures, ...(as as ({ a: ModelAsset; t?: (THREE.Texture | undefined)[] } | null)[]).flatMap((e) => (e ? [...e.a.maps.flatMap((m) => [m.color, m.normal, m.surface]), ...(e.t ?? [])] : []))]);
     this.stage = stage as Stage; this.scene.add(this.stage.group); this.sun.setup(this.stage, this.renderer, this.scene);
     cfg.chars.forEach((c, i) => { const e = as[i] as { a: ModelAsset; t?: (THREE.Texture | undefined)[]; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
+    this.debris = new Debris(this.stage.def.id); this.scene.add(this.debris.group);
     this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
     } finally { done(); }
   }
-  unload() { this.film = null; this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
+  unload() { this.film = null; this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.debris?.dispose(); this.debris = null; this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
 
   /** effects for things that just happened */
   events(evs: GameEvent[], s: Match) {
@@ -62,17 +64,17 @@ export class GameView {
       const shake = (n: number) => { fx.shake = Math.max(fx.shake, n); };
       switch (e.t) {
         case 'hit': case 'counter': { const p = Math.min(2.1, e.a / 62) + (e.t === 'counter' ? 0.35 : 0); fx.hit(x, y, e.b, p, dir); v?.hit(e.t === 'counter' ? 0xffe0a0 : 0xffffff, 0.75); v?.impact(-1, y, 0.35 + p * 0.4); shake(0.018 + p * 0.028); if (st) { st.excite += p * 0.22; if (p > 1.3) st.flash(0xffffff, 0.1 * p); } break; }
-        case 'cinehit': fx.hit(x, y + (Math.random() - 0.5) * 0.7, e.b, e.a === 2 ? 2.4 : 1.1, dir); v?.hit(0xffffff, e.a === 2 ? 0.8 : 0.45); v?.impact(-1, 0.8 + Math.random() * 0.8, e.a === 2 ? 1.3 : 0.7); shake(e.a === 2 ? 0.24 : 0.07); if (e.a === 2) { st?.flash(0xffffff, 0.7); st?.shock(1); fx.crumbs(x, 16); fx.crack(x); fx.burst(x, 1, e.b, 30, 7, 1.2); } break;
+        case 'cinehit': fx.hit(x, y + (Math.random() - 0.5) * 0.7, e.b, e.a === 2 ? 2.4 : 1.1, dir); v?.hit(0xffffff, e.a === 2 ? 0.8 : 0.45); v?.impact(-1, 0.8 + Math.random() * 0.8, e.a === 2 ? 1.3 : 0.7); shake(e.a === 2 ? 0.24 : 0.07); if (e.a === 2) { st?.flash(0xffffff, 0.7); st?.shock(1); fx.crumbs(x, 16); this.debris?.hop(x, 1.2); if (Math.abs(x) > 3.2) this.debris?.burst(x, Math.sign(x), 10); fx.crack(x); fx.burst(x, 1, e.b, 30, 7, 1.2); } break;
         case 'block': fx.block(x, y, dir, e.b); v?.impact(-1, 1, 0.28); shake(0.012); break;
         case 'armor': fx.block(x, y, dir, 'gold'); v?.hit(0xffc83a, 0.8); shake(0.03); break;
         case 'parry': fx.ring(x, y, 0x9fe8ff, 2.6, 0.35, false); fx.block(x, y, dir); shake(0.06); st?.flash(0x9fd8ff, 0.4); break;
         case 'launch': fx.dust(x, 7); shake(0.07); break;
-        case 'wall': fx.hit(x, y, 'heavy', 1.7, -Math.sign(x)); fx.dust(x, 8, -Math.sign(x), 1.4); shake(0.2); if (st) { st.excite += 0.8; st.shock(0.8); } fx.crumbs(x, 12); break;
+        case 'wall': fx.hit(x, y, 'heavy', 1.7, -Math.sign(x)); fx.dust(x, 8, -Math.sign(x), 1.4); shake(0.2); if (st) { st.excite += 0.8; st.shock(0.8); } fx.crumbs(x, 12); this.debris?.hop(x, 0.6); this.debris?.burst(x, Math.sign(x) || 1, 16); break;
         case 'bounce': fx.crack(x); fx.dust(x, 9, 0, 1.3); shake(0.13); break;
         case 'fall': fx.dust(x, 8, dir, 1.1); shake(0.05); break;
-        case 'slam': fx.hit(x, y + 0.3, e.b, 1.8, dir); fx.crack(x); fx.dust(x, 10, 0, 1.4); shake(0.2); if (st) { st.excite += 0.7; st.shock(0.6); } fx.crumbs(x, 9); break;
-        case 'quake': fx.crack(x); fx.ring(x, 0.05, d?.accent ?? 0xffffff, 4, 0.45); fx.dust(x, 8, 0, 1.3); shake(0.14); st?.shock(0.5); fx.crumbs(x, 8); break;
-        case 'ko': fx.hit(x, y, 'heavy', 2.6, dir); fx.burst(x, y, 'gold', 18, 6); shake(0.3); st?.flash(0xffffff, 1.1); if (st) { st.excite = 1.6; st.shock(0.9); } this.punch = 1; break;
+        case 'slam': fx.hit(x, y + 0.3, e.b, 1.8, dir); fx.crack(x); fx.dust(x, 10, 0, 1.4); shake(0.2); if (st) { st.excite += 0.7; st.shock(0.6); } fx.crumbs(x, 9); this.debris?.hop(x, 1); if (Math.abs(x) > 3.4) this.debris?.burst(x, Math.sign(x), 7, 0.85); break;
+        case 'quake': fx.crack(x); fx.ring(x, 0.05, d?.accent ?? 0xffffff, 4, 0.45); fx.dust(x, 8, 0, 1.3); shake(0.14); st?.shock(0.5); fx.crumbs(x, 8); this.debris?.hop(x, 0.9); break;
+        case 'ko': fx.hit(x, y, 'heavy', 2.6, dir); fx.burst(x, y, 'gold', 18, 6); shake(0.3); st?.flash(0xffffff, 1.1); if (st) { st.excite = 1.6; st.shock(0.9); } this.debris?.hop(x, 0.8); this.punch = 1; break;
         case 'super': st?.flash(d?.accent ?? 0xffffff, 0.8); fx.ring(x, 1.1, d?.accent ?? 0xffffff, 6, 0.6, false); fx.burst(x, 1.1, s.fs[e.w] ? ROSTER[f.c].moves[e.a]?.super?.fx ?? 'gold' : 'gold', 26, 6, 1.1); if (st) st.excite += 1; break;
         case 'cine': this.show.start(d!.id); this.cineSeed++; break;
         case 'tag': fx.dust(x, 10, 0, 1.3); fx.ring(x, 1, d?.accent ?? 0xffffff, 3, 0.35, false); if (st) st.excite += 0.6; break;
@@ -90,7 +92,7 @@ export class GameView {
         case 'dot': fx.icon(x, y, e.b === 'fire' ? Tile.flame : Tile.leaf, e.b === 'fire' ? 0xff8a2a : 0x8fe05a, 0.2, 1); break; case 'sizzle': fx.icon(x, 0.2, Tile.flame, 0xff8a2a, 0.24, 1.2); break;
         case 'seal': case 'sealed': fx.icon(x, 1.7, Tile.lock, 0xffd75e, 0.34, 0.6); break; case 'slowed': fx.icon(x, 1.6, Tile.clock, 0xffe28a, 0.34, 0.6); break; case 'beat': fx.ring(x, 0.04, 0x5ef2ff, 1.8, 0.28); break;
         case 'thorns': fx.burst(x, 1.1, 'leaf', 6, 3); break; case 'gone': if (e.a === 3) fx.burst(x, y, 'water', 9, 3); break;
-        case 'round': this.show.stop(); fx.clear(); break;
+        case 'round': this.show.stop(); fx.clear(); this.debris?.clear(); break;
       }
     }
   }
@@ -100,7 +102,7 @@ export class GameView {
   /** the replay camera: low, close and from behind the winner; t runs from 0 to 1 */
   film: { side: 1 | -1; t: number } | null = null;
   /** jump to another moment: nothing may glide over from the old one */
-  cut() { this.fx.clear(); this.show.stop(); this.mode = ''; this.fx.shake = 0; this.punch = 0; for (const v of this.views) v?.snap(); }
+  cut() { this.fx.clear(); this.show.stop(); this.debris?.clear(); this.mode = ''; this.fx.shake = 0; this.punch = 0; for (const v of this.views) v?.snap(); }
   private direct(s: Match, a: number, dt: number) {
     const A = act(s, 0), B = act(s, 1), P = T1, L = T2; let mode = 'fight', k = 7;
     const X = (f: typeof A) => this.views[who(f)]?.group.position.x ?? f.x / M, H = (f: typeof A) => this.views[who(f)]?.model.rig.height ?? 1.75;
@@ -139,7 +141,7 @@ export class GameView {
     if (this.show.active) { const A = act(s, 0), B = act(s, 1), f = A.st === St.Cine && A.mv >= 0 ? A : B.st === St.Cine && B.mv >= 0 ? B : null; if (!f) this.show.stop(); else { const v = act(s, 1 - f.team), dur = ROSTER[f.c].moves[f.mv].super!.dur; this.show.update(f.sf + alpha, dur, (f.x + v.x) / 2 / M, v.x / M, f.face, this.time, dt); } }
     this.direct(s, alpha, dt);
     if (this.stage) { this.stage.setDark(Math.max(this.dark, s.stopT > 0 ? 0.7 : 0), 1); this.stage.update(this.time, dt, s.f / BEAT); } light.uRimPow.value = 1 + this.dark * 0.8; if (this.stage) this.sun.follow(this.look.x, this.dark, this.stage);
-    this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.fx.parts.update(dt); this.scene.fog = this.stage?.fog ?? null; if (this.quality !== 'low' && this.stage?.mirror) this.stage.reflect(this.renderer, this.scene, this.camera, this.noMirror()); this.renderer.render(this.scene, this.camera);
+    this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.fx.parts.update(dt); this.debris?.update(dt); this.scene.fog = this.stage?.fog ?? null; if (this.quality !== 'low' && this.stage?.mirror) this.stage.reflect(this.renderer, this.scene, this.camera, this.noMirror()); this.renderer.render(this.scene, this.camera);
     // keep the frame rate up on weaker phones by trading resolution
     if (dt > 0.0215) {
       if (++this.slow > 80) { this.slow = 0; if (this.scale > 0.7) { this.scale *= 0.86; this.resize(); } else if (this.auto && this.quality !== 'low') { this.best = this.quality === 'high' ? 'medium' : 'low'; this.use(this.best); } else if (this.scale > 0.55) { this.scale *= 0.86; this.resize(); } }
