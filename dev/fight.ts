@@ -7,6 +7,7 @@ const W = n('w', 640), H = n('h', 296), cols = n('cols', 4), rows = n('rows', 5)
 const cv = document.getElementById('c') as HTMLCanvasElement, out = document.getElementById('o') as HTMLCanvasElement; cv.style.width = W + 'px'; cv.style.height = H + 'px'; out.width = W * cols; out.height = H * rows; const g = out.getContext('2d')!;
 (async () => {
   const cfg = { chars: [n('a', 0), -1, n('b', 0), -1], owner: [0, 0, 2, 2], ai: [n('la', 5), 0, n('lb', 5), 0], rounds: 2, time: 60, rule: 'one' as const, stage: n('stage', 1), seed: n('seed', 7) } as any;
+  await Promise.all([['Bungee', 'Bungee.woff2']].map(([n, u]) => new FontFace(n, `url(/assets/fonts/${u})`).load().then((x) => (document as any).fonts.add(x)))).catch(() => 0);
   const v = new GameView(cv); v.setQuality((u.get('q') ?? 'high') as any); await v.load(cfg, [{}, {}, {}, {}]); let cur = createMatch(cfg), prev = createMatch(cfg); let shot = 0, t = 0; const names = Object.fromEntries(Object.entries(St).map(([k, x]) => [x, k]));
   const warm = n('from', 200), each = n('each', 0), need = new Set<number>(), counts: Record<string, number> = {};
   if (only.length) { const c = createMatch(cfg); let last = ''; for (let f = 0; f < 14000 && !(c.ph === Ph.Over && c.pf > 160); f++) { step(c, [0, 0, 0, 0]); if (f < warm) continue; for (const i of [0, 2]) { const k = names[c.fs[i].st]; if (only.includes(k)) { if (last !== k + i) counts[k] = (counts[k] ?? 0) + 1; last = k + i; if (each && counts[k] > each) continue; for (let q = f - 16; q <= f; q++) need.add(q); } } } }
