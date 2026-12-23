@@ -26,7 +26,9 @@ export class Lobby {
 
   private next: { i: number; s: Promise<Stage> } | null = null;
   /** loads the place that comes after this one, so that the change is quick */
-  ahead(i: number) { if (this.next?.i === i || this.stageId === i) return; void this.next?.s.then((s) => s.dispose()); this.next = { i, s: (async () => { const done = begin(); try { const s = await loadStage(i); await prime(this.r, s.textures); return s; } finally { done(); } })() }; }
+  ahead(i: number) { if (this.next?.i === i || this.stageId === i) return; this.forget(); this.next = { i, s: (async () => { const done = begin(); try { const s = await loadStage(i); await prime(this.r, s.textures); return s; } finally { done(); } })() }; }
+  /** the prepared place is not needed after all */
+  forget() { void this.next?.s.then((s) => s.dispose()); this.next = null; }
   /** the place and everybody in it are loaded */
   get ready() { return !!this.stage && this.shown === this.stageId && [...this.actors.values()].every((a) => a.ok); }
   private shown = -1;

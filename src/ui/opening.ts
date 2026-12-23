@@ -36,5 +36,5 @@ export const opening = (after: MakeScreen): MakeScreen => (app: App): Screen => 
     }
     if (over) return; el.classList.add('dim', 'end'); line.classList.remove('on'); audio.sfx('superhit', 1, { rate: 0.8 }); audio.say('ann', 'title', { wait: 0.35 }); await wait(2300); finish();
   };
-  return { el, music: 'boss', back: finish, enter: () => { void run(); }, leave: () => { over = true; next?.(); }, tick: (dt) => { if (!shot || over) return; t += dt; const k = ease(Math.min(1, t / shot.secs)); L.aim(mix(shot.p[0], shot.p[1], k), mix(shot.l[0], shot.l[1], k), 0, true); if (t >= shot.secs) { const f = next; next = null; f?.(); } } };
+  return { el, music: 'boss', back: finish, enter: () => { void run(); }, leave: () => { over = true; next?.(); L.forget(); }, tick: (dt) => { if (!shot || over) return; t += dt; const k = ease(Math.min(1, t / shot.secs)); L.aim(mix(shot.p[0], shot.p[1], k), mix(shot.l[0], shot.l[1], k), 0, true); if (t >= shot.secs) { const f = next; next = null; f?.(); } } };
 };
