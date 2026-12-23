@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadModel } from './actor';
+import { breathe } from './assets';
 import { FANS } from './models';
 import { BASE, clonePose, setPose, type Pose } from './pose';
 import { Rig } from './rigging';
@@ -31,7 +32,7 @@ function bake(id: string): Promise<Baked> {
     const m = await loadModel(id); m.bundle.holds++; const g = m.geo[0], P = g.attributes.position.array as Float32Array, R = g.attributes.normal, J = g.attributes.skinIndex, K = g.attributes.skinWeight, n = P.length / 3, rows = Math.ceil(n / W), H = rows * N * LOOPS;
     const pos = new Uint16Array(W * H * 4), nor = new Uint8Array(W * H * 4), rig = new Rig(m.meta), body = new Body(), pose = clonePose(BASE), q = new THREE.Matrix4(), M = new Float32Array(16 * rig.bones.length), toH = THREE.DataUtils.toHalfFloat;
     for (let l = 0; l < LOOPS; l++) for (let f = 0; f < N; f++) {
-      if (f % 3 === 0) await new Promise((r) => setTimeout(r)); // let the picture breathe
+      await breathe();
       solve(act(l, f / N, pose), body); body.fist[0] = body.fist[1] = l === 1 || l === 3 ? 1 : 0.2; rig.apply(body, 1); rig.root.updateMatrixWorld(true); rig.bones.forEach((b, i) => q.multiplyMatrices(b.matrixWorld, rig.skeleton.boneInverses[i]).toArray(M, i * 16));
       const base = (l * N + f) * rows * W;
       for (let i = 0; i < n; i++) {

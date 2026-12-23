@@ -33,7 +33,11 @@ export const touch = (b: Bundle) => { b.used = ++clock; };
 
 const sent = new WeakSet<THREE.Texture>();
 /** hands pictures to the graphics chip one by one, with a breath in between, so nothing stutters when they first appear */
-export async function prime(r: THREE.WebGLRenderer, list: List) { for (const t of list) { if (!t || sent.has(t)) continue; sent.add(t); r.initTexture(t); await new Promise((q) => setTimeout(q)); } }
+export async function prime(r: THREE.WebGLRenderer, list: List) { for (const t of list) { if (!t || sent.has(t)) continue; sent.add(t); r.initTexture(t); await breathe(4); } }
+
+let since = 0, share = 1;
+/** Lets the picture run on, but only once a job has used up its share of time. On a device where one picture takes long, the shares grow, so loading never drags on. */
+export async function breathe(ms = 10) { const a = performance.now(); if (a - since < ms * share) return; await new Promise((q) => setTimeout(q)); since = performance.now(); share = Math.max(1, Math.min(12, (since - a) / 16)); }
 
 let loads = 0;
 /** nothing is thrown away while something is being loaded; call the returned function when the new things are in use */
