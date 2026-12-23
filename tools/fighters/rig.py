@@ -90,6 +90,7 @@ def weights(V, F, P, cell, wv, wf, power=3.2, smooth=6, log=print):
     log('  thickness cm', {n: round(float(r[b]) * 100, 1) for b, n in enumerate(BONES) if n[-1] != 'R'}); dn = d / r[None]; m = dn.min(1, keepdims=True); w = 1 / (dn / (m + .06) + .02) ** (2 * power); w[d > 1e8] = 0
     arms = [BONES.index(n) for n in ('armL', 'armR', 'foreL', 'foreR', 'handL', 'handR')]; rest = [b for b in range(len(BONES)) if b not in arms]; mine, alt = d[:, arms].min(1), d[:, rest].min(1); e = np.clip((alt / np.maximum(mine, 1e-6) - 1.5) / 1.1, 0, 1); own = e * e * (3 - 2 * e)      # own: nothing but the arm is close, like a fist or a wide sleeve
     for b in arms: q = np.clip((perp[b] / r[b] - 1.45) / .7, 0, 1); w[:, b] *= 1 - q * q * (3 - 2 * q) * (1 - own)
+    lone = np.zeros_like(w); lone[:, arms] = 1 / np.maximum(d[:, arms] / np.maximum(mine, .02)[:, None], .5) ** (2 * power); w = w / np.maximum(w.sum(1, keepdims=True), 1e-12) * (1 - own[:, None]) + lone / np.maximum(lone.sum(1, keepdims=True), 1e-12) * own[:, None]      # there, only arm bones hold the skin, by real distance
     w[w.sum(1) < 1e-12] = 1e-6
     return w, d
 def finish(w, wf, n, smooth, keep=4):
