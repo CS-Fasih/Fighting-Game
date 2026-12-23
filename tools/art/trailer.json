@@ -2,7 +2,7 @@
  {
   "menu": "title",
   "secs": 2.6,
-  "wait": 6000,
+  "wait": 7000,
   "song": "fightA"
  },
  {
@@ -17,7 +17,9 @@
   "meter": false,
   "at": 3091,
   "before": 0,
-  "after": 5
+  "after": 5,
+  "cap": "13 FIGHTERS",
+  "sub": "Complete 3D. Everybody fights in their own way"
  },
  {
   "a": [
@@ -31,7 +33,9 @@
   "meter": false,
   "at": 1786,
   "before": 0,
-  "after": 5
+  "after": 5,
+  "cap": "JUGGLES, COUNTERS, WALLS",
+  "sub": "Things break when you hit them"
  },
  {
   "a": [
@@ -47,7 +51,9 @@
   "meter": false,
   "at": 3900,
   "before": 0,
-  "after": 5
+  "after": 5,
+  "cap": "TAG TEAM, 2 VS 2",
+  "sub": "Losing? Swap with your partner off-screen"
  },
  {
   "a": [
@@ -61,7 +67,9 @@
   "meter": false,
   "at": 2769,
   "before": 0,
-  "after": 5
+  "after": 5,
+  "cap": "JOB POWERS",
+  "sub": "Thorns, trap doors, shock paddles, frozen tuna"
  },
  {
   "a": [
@@ -75,7 +83,9 @@
   "meter": false,
   "at": 3531,
   "before": 0,
-  "after": 5
+  "after": 5,
+  "cap": "ONLINE WITHOUT THE LAG",
+  "sub": "One on one, or four players in two teams"
  },
  {
   "a": [
@@ -89,7 +99,9 @@
   "meter": true,
   "at": 3456,
   "before": 0,
-  "after": 6
+  "after": 6,
+  "cap": "FINISHERS",
+  "sub": "Everybody has one"
  },
  {
   "a": [
@@ -103,6 +115,12 @@
   "meter": true,
   "at": 3507,
   "before": 0,
-  "after": 6
+  "after": 6,
+  "cap": "OFFLINE TOO",
+  "sub": "Eight levels, from Trainee to Sleepless"
+ },
+ {
+  "end": "13 night-shift workers. One long fight.",
+  "secs": 3
  }
 ]
