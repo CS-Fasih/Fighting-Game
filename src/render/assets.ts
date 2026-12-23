@@ -8,10 +8,10 @@ export const memory = { half: false, light: false, budget: 520 };
 
 interface Slot { key: string; p: Promise<THREE.Texture>; tex: THREE.Texture | null; mb: number; holds: number; used: number }
 const slots = new Map<string, Slot>(), of = new WeakMap<THREE.Texture, Slot>(); let clock = 0;
-export interface TextureOpts { srgb?: boolean; /** repeats like wallpaper */ wrap?: boolean; mips?: boolean; /** which set of picture coordinates */ channel?: number }
+export interface TextureOpts { srgb?: boolean; /** repeats like wallpaper */ wrap?: boolean; mips?: boolean; /** which set of picture coordinates */ channel?: number; /** never at half size, not even on small phones */ keep?: boolean }
 
 export function loadTexture(url: string, o: TextureOpts = {}): Promise<THREE.Texture> {
-  const half = memory.half, key = url + (half ? '|h' : ''), old = slots.get(key); if (old) { old.used = ++clock; return old.p; }
+  const half = memory.half && !o.keep, key = url + (half ? '|h' : ''), old = slots.get(key); if (old) { old.used = ++clock; return old.p; }
   const slot: Slot = { key, tex: null, mb: 0, holds: 0, used: ++clock, p: null! };
   slot.p = (async () => {
     const res = await fetch(url); if (!res.ok) throw new Error('no picture ' + url); let img = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });

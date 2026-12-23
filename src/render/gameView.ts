@@ -12,6 +12,7 @@ import { begin, breathe, prime } from './assets';
 import { guess, setMemory, type Quality } from './device';
 import { loadMotions } from './motion';
 import { modelId } from './models';
+import { Pace, sharpness } from './pace';
 import { Sun } from './sun';
 import { Tile, Trail } from './particles';
 import { loadStage, type Stage } from './stage';
@@ -32,7 +33,7 @@ export class GameView {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80);
   readonly sun = new Sun(); readonly fx = new Fx(); private show = new Spectacle(this.fx); stage: Stage | null = null; private debris: Debris | null = null; views: (FighterView | null)[] = [null, null, null, null]; private trails: (Trail | null)[] = [];
   private pos = new THREE.Vector3(0, 1.3, 6); private look = new THREE.Vector3(0, 1.05, 0); private mode = ''; private time = 0; private shakeT = 0; private dark = 0; private punch = 0;
-  private quality: Quality = 'high'; private scale = 1; private slow = 0; private cineSeed = 0; showFps = 0;
+  private quality: Quality = 'high'; private pace = new Pace(); private saving = false; private cineSeed = 0; showFps = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
@@ -42,13 +43,13 @@ export class GameView {
   setQuality(want: Quality | 'auto') { this.auto = want === 'auto'; if (want === 'auto') { this.best ??= guess(this.renderer); want = this.best; } setMemory(want); this.use(want); }
   get level() { return this.quality; }
   private auto = false; private best: Quality | null = null;
-  private use(q: Quality) { this.quality = q; this.scale = 1; this.slow = 0; this.resize(); this.sun.quality(q); setLight(q !== 'high'); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; this.debris?.lines(q !== 'low'); this.stage?.crowd?.thin(q === 'low' ? 0.55 : 1); }
+  private use(q: Quality) { if (q !== this.quality) this.pace = new Pace(); this.quality = q; this.pace.rest(); this.resize(); this.sun.quality(q); setLight(q !== 'high'); this.debris?.lines(q !== 'low'); this.stage?.crowd?.thin(q === 'low' ? 0.55 : 1); }
   resize() {
-    const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.4 : 0.95;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value); this.stage?.mirror?.size(this.quality === 'high' ? 320 : 160, w / h);
+    const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const full = sharpness(this.quality, h, devicePixelRatio || 1); this.pace.limit(this.quality, h, full);
+    this.renderer.setPixelRatio(full * (this.saving ? this.pace.scale : 1)); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value); this.stage?.mirror?.size(this.quality === 'high' ? 320 : 160, w / h);
   }
   async load(cfg: MatchCfg, looks: Look3D[] = []) {
-    this.unload(); const done = begin(); try {
+    this.unload(); this.saving = true; const done = begin(); try {
     const [stage, , ...as] = await Promise.all([loadStage(cfg.stage), loadMotions(), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const l = looks[i], a = await loadModel(modelId(l?.model ?? ROSTER[c].id)); return { a, t: l?.tint ? await loadTint(a.meta.id, l.tint) : undefined, g: l?.gold }; })]);
     await prime(this.renderer, [...(stage as Stage).textures, ...(as as ({ a: ModelAsset; t?: (THREE.Texture | undefined)[] } | null)[]).flatMap((e) => (e ? [...e.a.maps.flatMap((m) => [m.color, m.normal, m.surface]), ...(e.t ?? [])] : []))]);
     this.stage = stage as Stage; this.scene.add(this.stage.group); this.sun.setup(this.stage, this.renderer, this.scene);
@@ -58,7 +59,7 @@ export class GameView {
     const ids = cfg.chars.filter((c) => c >= 0).map((c) => ROSTER[c].id); for (const id of ids) { this.fx.stock([id]); this.show.prepare([id]); await breathe(); } this.fx.lay(true); this.show.lay(true); this.renderer.compile(this.scene, this.camera); this.fx.lay(false); this.show.lay(false);
     } finally { done(); }
   }
-  unload() { this.film = null; this.party = 0; this.stage?.dispose(); this.stage = null; this.fx.empty(); this.show.empty(); this.debris?.dispose(); this.debris = null; this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.dispose(); }); this.views = [null, null, null, null]; this.trails = []; }
+  unload() { if (this.saving) { this.saving = false; this.resize(); } this.film = null; this.party = 0; this.stage?.dispose(); this.stage = null; this.fx.empty(); this.show.empty(); this.debris?.dispose(); this.debris = null; this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.dispose(); }); this.views = [null, null, null, null]; this.trails = []; }
 
   /** effects for things that just happened */
   events(evs: GameEvent[], s: Match) {
@@ -147,10 +148,8 @@ export class GameView {
     this.direct(s, alpha, dt);
     if (this.stage) { this.stage.setDark(Math.max(this.dark, s.stopT > 0 ? 0.7 : 0), 1); this.stage.update(this.time, dt, s.f / BEAT); } light.uRimPow.value = 1 + this.dark * 0.8; if (this.stage) this.sun.follow(this.look.x, this.dark, this.stage);
     this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.weather(dt, s); this.fx.parts.update(dt); this.debris?.update(dt); this.scene.fog = this.stage?.fog ?? null; if (this.quality !== 'low' && this.stage?.mirror) this.stage.reflect(this.renderer, this.scene, this.camera, this.noMirror()); this.renderer.render(this.scene, this.camera);
-    // keep the frame rate up on weaker phones by trading resolution
-    if (dt > 0.0215) {
-      if (++this.slow > 80) { this.slow = 0; if (this.scale > 0.7) { this.scale *= 0.86; this.resize(); } else if (this.auto && this.quality !== 'low') { this.best = this.quality === 'high' ? 'medium' : 'low'; this.use(this.best); } else if (this.scale > 0.55) { this.scale *= 0.86; this.resize(); } }
-    } else if (this.slow > 0) this.slow -= 0.5;
+    // keep the frame rate up on weaker phones, but never at the price of a blurred picture
+    const slow = this.pace.frame(dt); if (slow === 'size') this.resize(); else if (slow === 'heavy' && this.auto && this.quality !== 'low') { this.best = this.quality === 'high' ? 'medium' : 'low'; this.use(this.best); }
   }
   /** the last win of a match: fireworks where there is a sky, confetti where there is a roof. In the rain it thunders now and then */
   onSound: ((name: string, vol: number, rate: number, wait: number, pan: number) => void) | null = null;

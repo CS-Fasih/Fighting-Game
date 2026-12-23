@@ -58,7 +58,7 @@ float n2( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. *
 ` + s.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`{
   float pud = smoothstep( .46, .62, n2( vW.xz * .55 ) * .65 + n2( vW.xz * 1.7 + 7. ) * .35 ) * uWet; vec2 nr = ${normal ? 'texture2D( uNor, vW.xz * vec2( 1., -1. ) * uNs ).xy * 2. - 1.' : 'vec2( 0. )'}; nr *= 1. - pud * .9;
   vec3 V = normalize( cameraPosition - vW ); float fr = pow( 1. - max( V.y, 0. ), 3.2 ); vec2 q = vRef.xy / vRef.w + nr * .022; float lod = mix( 3.4, 1.2, pud );
-  vec3 r = textureLod( uRef, q, lod ).rgb * .6 + textureLod( uRef, q + vec2( 0., .012 ), lod + 1. ).rgb * .4; r *= 1. + 1.7 * pow( min( 1., max( r.r, max( r.g, r.b ) ) ), 3. ); float k = uRefOn * uWet * mix( .16, .5, pud ) * ( .25 + 1.6 * fr );
+  vec3 r = vec3( 0. ); if ( uRefOn > 0. ) r = textureLod( uRef, q, lod ).rgb * .6 + textureLod( uRef, q + vec2( 0., .012 ), lod + 1. ).rgb * .4; r *= 1. + 1.7 * pow( min( 1., max( r.r, max( r.g, r.b ) ) ), 3. ); float k = uRefOn * uWet * mix( .16, .5, pud ) * ( .25 + 1.6 * fr );
   outgoingLight = outgoingLight * ( 1. - .38 * pud * uWet ) + r * k;
 }
 #include <opaque_fragment>`);
@@ -122,7 +122,7 @@ export function steam(at: [number, number, number][], time: { value: number }, c
 }
 /** night or morning sky with stars and an optional moon */
 export function sky(d: NonNullable<ArenaFile['sky']>, time: { value: number }, dim: { value: number }): THREE.Mesh {
-  const mo = d.moon ?? [0, 0, 0, 0], su = d.sun ?? [0, 1, 0]; const m = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: new THREE.Color(d.top) }, b: { value: new THREE.Color(d.mid) }, c: { value: new THREE.Color(d.low) }, st: { value: d.stars ?? 0 }, mo: { value: new THREE.Vector4(...mo) }, su: { value: new THREE.Vector4(su[0], su[1], su[2], d.sun ? 1 : 0) }, cd: { value: d.clouds ?? 0 }, t: time, dd: dim }, vertexShader: 'varying vec3 p; void main(){ p = normalize( position ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }', fragmentShader: /* glsl */`uniform vec3 a, b, c; uniform float st, t, dd, cd; uniform vec4 mo, su; varying vec3 p; float h( vec3 q ){ return fract( sin( dot( q, vec3( 12.99, 78.23, 37.7 ) ) ) * 43758.5 ); }
+  const mo = d.moon ?? [0, 0, 0, 0], su = d.sun ?? [0, 1, 0]; const m = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: new THREE.Color(d.top) }, b: { value: new THREE.Color(d.mid) }, c: { value: new THREE.Color(d.low) }, st: { value: d.stars ?? 0 }, mo: { value: new THREE.Vector4(...mo) }, su: { value: new THREE.Vector4(su[0], su[1], su[2], d.sun ? 1 : 0) }, cd: { value: d.clouds ?? 0 }, t: time, dd: dim }, vertexShader: 'varying vec3 p; void main(){ p = normalize( position ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); gl_Position.z = gl_Position.w * .999999; /* behind everything */ }', fragmentShader: /* glsl */`uniform vec3 a, b, c; uniform float st, t, dd, cd; uniform vec4 mo, su; varying vec3 p; float h( vec3 q ){ return fract( sin( dot( q, vec3( 12.99, 78.23, 37.7 ) ) ) * 43758.5 ); }
 float n3( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h( vec3( i, 0. ) ), h( vec3( i + vec2( 1, 0 ), 0. ) ), f.x ), mix( h( vec3( i + vec2( 0, 1 ), 0. ) ), h( vec3( i + vec2( 1, 1 ), 0. ) ), f.x ), f.y ); }
 void main(){ vec3 d = normalize( p ); float y = d.y; vec3 k = mix( c, b, smoothstep( -.04, .2, y ) ); k = mix( k, a, smoothstep( .16, .62, y ) ); vec3 q = floor( d * 130. ); float s = step( .9965, h( q ) ) * smoothstep( .06, .3, y ); k += s * st * ( .5 + .5 * sin( t * 2. + h( q + 3. ) * 20. ) );
 if ( mo.w > 0. ) { float m = dot( d, normalize( mo.xyz ) ); float r = acos( clamp( m, -1., 1. ) ) / mo.w; k += vec3( 1., .96, .84 ) * ( smoothstep( 1., .93, r ) * ( 1.15 - .28 * n3( d.xy * 60. ) ) + exp( -r * .85 ) * .28 ); }
@@ -131,5 +131,5 @@ else k = mix( k, k * .55 + b * .5, smoothstep( .5, .8, cl ) * smoothstep( .05, .
 gl_FragColor = vec4( k * dd, 1. );
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-}` })); m.frustumCulled = false; m.renderOrder = -10; return m;
+}` })); m.frustumCulled = false; m.renderOrder = 10; return m; // last of the solid things: only where nothing stands in front of it
 }

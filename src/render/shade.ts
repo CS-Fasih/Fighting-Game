@@ -15,8 +15,9 @@ export const light = {
 const PHYS = THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float nl0 = dot( geometryNormal, directLight.direction ); float dotNL = mix( saturate( nl0 ), smoothstep( -.04, .42, nl0 ) * ( .7 + .3 * saturate( nl0 ) ), uSoft );');
 const EDGE = /* glsl */`
 {
-  vec3 V = normalize( vViewPosition ); float nv = saturate( dot( normal, V ) ), fr = pow( 1. - nv, 2.6 ); float edge = mix( fr, smoothstep( .16, .34, fr ), .55 );
-  float side = normal.x + .18 * normal.y; vec3 rim = uRimL * smoothstep( .02, .62, -side ) + uRimR * smoothstep( .02, .62, side );
+  // the edge light follows the shape of the body, not every stitch, and leaves folds alone that are only a pixel or two wide: there it would glitter
+  vec3 V = normalize( vViewPosition ), eN = normalize( mix( nonPerturbedNormal, normal, .35 ) ); float nv = saturate( dot( eN, V ) ), fr = pow( 1. - nv, 2.6 ); float edge = mix( fr, smoothstep( .16, .34, fr ), .55 );
+  edge *= ( 1. - smoothstep( .3, .8, length( fwidth( nonPerturbedNormal ) ) ) ) * smoothstep( .0, .1, dot( nonPerturbedNormal, V ) ); float side = eN.x + .18 * eN.y; vec3 rim = uRimL * smoothstep( .02, .62, -side ) + uRimR * smoothstep( .02, .62, side );
   outgoingLight += rim * edge * uRim * uRimPow * ( .3 + 1.1 * diffuseColor.rgb ) * uAoKeep;
   outgoingLight = mix( outgoingLight, uFlash * 1.5, uFlashAmt * ( .1 + .62 * smoothstep( .2, .8, 1. - nv ) ) ); outgoingLight += uFlash * diffuseColor.rgb * uFlashAmt * .4;
 }
