@@ -35,6 +35,7 @@ Open the address it prints. Keyboard: `A D W S` to move, `J` punch, `K` kick, `U
 | `npm test` | Rules, netcode, lessons, shop, and checks that every model and arena is complete |
 | `npm run build` | Checks types and builds the web version into `dist/` |
 | `npm run android:sync` | Builds and copies the game into the Android project |
+| `cd android && ./gradlew assemblePreview` | App for trying on a phone, as fast as the release (after `android:sync`) |
 | `npm run server:dev` | Online server on this computer |
 | `npm run server:deploy` | Puts the online server on Cloudflare |
 | `npm run balance` | Plays many computer fights and prints win rates |

@@ -45,6 +45,13 @@ android {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // for trying the game on a phone: as fast as the release, signed with the key for tests ("./gradlew assemblePreview")
+        preview {
+            initWith release
+            signingConfig = signingConfigs.debug
+            minifyEnabled false
+            matchingFallbacks = ['release']
+        }
     }
 }
 

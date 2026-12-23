@@ -20,8 +20,8 @@ public class MainActivity extends BridgeActivity {
         WindowManager.LayoutParams p = getWindow().getAttributes();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-        // phones with fast screens: ask for a rate that divides evenly into our 60 steps a second
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) p.preferredRefreshRate = 60f;
+        // the fight runs in 60 steps a second. A screen that changes between 60 and 90 or 120 makes even a fast phone look jerky
+        p.preferredRefreshRate = 60f;
         getWindow().setAttributes(p);
         hideBars();
     }
