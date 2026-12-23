@@ -13,8 +13,11 @@ export class Sun {
     this.env?.dispose(); const p = new THREE.PMREMGenerator(r); this.env = p.fromScene(room(d), 0.05, 0.1, 30); scene.environment = this.env.texture; scene.environmentIntensity = this.base.env; p.dispose(); this.follow(0, 0, st);
   }
   follow(x: number, dark: number, st: Stage) { const k = this.key, d = light.uKey.value; k.target.position.set(x, 0.9, 0); k.position.set(x + d.x * 8, 0.9 + d.y * 8, d.z * 8); k.target.updateMatrixWorld(); const f = 1 + st.flashNow * 1.4; k.intensity = this.base.key * (1 - dark * 0.15) * f; this.sky.intensity = this.base.sky * (1 - dark * 0.55) * f; }
+  /** warmer lamps while the sun comes up */
+  morning(k: number, st: Stage) { const d = st.def.light, to = (c: THREE.Color, a: number, b: number) => c.set(a).lerp(T.set(b), k); to(this.key.color, d.key, 0xffc58a); to(this.sky.color, d.sky, 0xffb09a); to(this.sky.groundColor, d.ground, 0xa06a58); to(light.uRimL.value, d.rimL, 0xff9a40); to(light.uRimR.value, d.rimR, 0xffcf7a); }
   dispose() { this.env?.dispose(); this.env = null; }
 }
+const T = new THREE.Color();
 /** a rough copy of the surroundings for reflections: sky colour, floor colour and a few glowing panels */
 function room(d: Stage['def']['light']): THREE.Scene {
   const s = new THREE.Scene(), sky = new THREE.Color(d.sky), gr = new THREE.Color(d.ground); const g = new THREE.SphereGeometry(12, 24, 16), c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length / 3; i++) { const y = g.attributes.position.getY(i) / 12, t = THREE.MathUtils.smoothstep(y, -0.25, 0.5); c[i * 3] = gr.r + (sky.r - gr.r) * t; c[i * 3 + 1] = gr.g + (sky.g - gr.g) * t; c[i * 3 + 2] = gr.b + (sky.b - gr.b) * t; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));

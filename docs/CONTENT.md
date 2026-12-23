@@ -72,4 +72,4 @@ With `npm run dev` running:
 
 ## Pictures
 
-`tools/art/logo.py` draws the logo, `store.mjs` the icon and banner from the 3D models (needs `npm run dev`), `android_icons.py` the launcher icons, `sunrise.py` the ending, `screens.mjs` the store screenshots.
+`tools/art/logo.py` draws the logo, `store.mjs` the icon and banner from the 3D models (needs `npm run dev`), `android_icons.py` the launcher icons, `screens.mjs` the store screenshots.

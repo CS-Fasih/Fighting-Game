@@ -61,6 +61,8 @@ export class Lobby {
       step(d.cur, [0, 0, 0, 0]); if (d.cur.ev.length) this.onDemo?.(d.cur.ev, d.cur); if (d.left > 0 && --d.left === 0) { a.demo = null; a.t = 2; return; }
     } v.update(d.cur, d.cur.fs[0], d.prev.fs[0], d.cur.fs[2], d.acc * 60, dt);
   }
+  /** 0 night .. 1 the sun is up; only the ending uses it */
+  dawn = 0; private dawnNow = 0;
   clear() { for (const k of [...this.actors.keys()]) this.remove(k); }
   close() { this.clear(); this.stage?.dispose(); this.stage = null; this.stageId = this.shown = -1; }
 
@@ -72,6 +74,6 @@ export class Lobby {
       const v = a.view, s = a.spot; if (!v) continue; if (a.demo) { this.runDemo(a, dt); continue; } v.group.visible = true; a.t += dt; a.drop = Math.max(0, a.drop - dt * 4.5); const L = v.look; let p: PosePart = {}; if (s.pose !== 'stance') p = a.t < 1.5 ? L.intro[1] ?? L.intro[0] : s.pose === 'win' ? L.win[0] : L.intro[0];
       v.group.position.set(s.x, a.drop * a.drop * 0.5, s.z ?? 0); v.group.rotation.y = 0; v.show(p, s.face, dt); if (a.drop === 0 && a.t < 0.6) { /* landed */ }
     }
-    if (this.stage) { this.darkNow += (this.dark - this.darkNow) * Math.min(1, dt * 6); this.stage.setDark(this.darkNow, 1); this.stage.excite *= 0.95; this.stage.update(this.time, dt, this.time * 1.8); this.sun.follow(this.look.x, this.darkNow, this.stage); this.scene.fog = this.stage.fog; if (this.mirrorOn) { const a = w / h; if (Math.abs(a - this.aspect) > 0.01) { this.aspect = a; this.stage.mirror?.size(320, a); } this.hide.length = 0; for (const q of this.actors.values()) if (q.view) this.hide.push(q.view.shadow, ...q.view.model.lines); this.stage.reflect(this.r, this.scene, this.camera, this.hide); } } this.r.render(this.scene, this.camera);
+    if (this.stage) { this.darkNow += (this.dark - this.darkNow) * Math.min(1, dt * 6); this.stage.setDark(this.darkNow, 1); this.stage.excite *= 0.95; if (this.dawn !== this.dawnNow || this.dawn > 0) { this.dawnNow = this.dawn; this.stage.morning(this.dawn); this.sun.morning(this.dawn, this.stage); } this.stage.update(this.time, dt, this.time * 1.8); this.sun.follow(this.look.x, this.darkNow, this.stage); this.scene.fog = this.stage.fog; if (this.mirrorOn) { const a = w / h; if (Math.abs(a - this.aspect) > 0.01) { this.aspect = a; this.stage.mirror?.size(320, a); } this.hide.length = 0; for (const q of this.actors.values()) if (q.view) this.hide.push(q.view.shadow, ...q.view.model.lines); this.stage.reflect(this.r, this.scene, this.camera, this.hide); } } this.r.render(this.scene, this.camera);
   }
 }

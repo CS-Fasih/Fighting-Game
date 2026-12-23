@@ -7,7 +7,7 @@ import type { MatchCfg } from '../sim/types';
 import { ENDINGS } from './endings';
 import { looksFor, seed, settle } from './flows';
 import { home } from './home';
-import { STAGE_NAMES, back, btn, face, h, hex, icon, modal, num, portrait, stepper } from './kit';
+import { STAGE_NAMES, back, btn, face, h, hex, icon, modal, num, stepper } from './kit';
 import { report } from './results';
 import { picker } from './select';
 
@@ -38,6 +38,8 @@ function fightNext(app: App) {
 }
 
 export function ending(app: App): Screen {
-  const s = save(), r = s.run!, d = ROSTER[r.c], best = s.arcade[d.id] ?? 0, first = !best, up = r.lv + 1 > best; let bonus = first ? 500 : up ? 300 : 100; const boss = r.lv === 2 && !ownsFighter('curfew'); s.run = null; if (up) s.arcade[d.id] = r.lv + 1; earn(bonus); if (boss) giveFighter('curfew'); commit(); app.lobby.clear(); app.lobby.dark = 0; void app.lobby.setStage(0); audio.sfx('unlock', 0.9, { wait: 0.6 });
-  const el = h('div', { class: 'scr ending', style: { '--c': hex(d.color) } }, h('div', { class: 'sun' }), h('img', { class: 'who', src: portrait(d.id), alt: d.name }), h('div', { class: 'tale' }, h('h1', null, 'GOOD MORNING'), h('p', null, ENDINGS[d.id]), h('p', { class: 'pay' }, icon('tip'), h('b', null, `+${num(bonus)} tips`), h('span', null, first ? ` for ${d.name}'s first sunrise` : up ? ` for a harder night` : ' overtime pay')), boss ? h('p', { class: 'pay' }, icon('user'), h('b', null, 'CURFEW joins your crew')) : null, (() => { const b = btn('Go home', () => app.go(home), 'go big'); b.dataset.first = '1'; return b; })())); return { el, back: () => app.go(home), music: 'menu' };
+  const s = save(), r = s.run!, d = ROSTER[r.c], best = s.arcade[d.id] ?? 0, first = !best, up = r.lv + 1 > best; let bonus = first ? 500 : up ? 300 : 100; const boss = r.lv === 2 && !ownsFighter('curfew'); s.run = null; if (up) s.arcade[d.id] = r.lv + 1; earn(bonus); if (boss) giveFighter('curfew'); commit(); const L = app.lobby; L.dark = 0; L.dawn = 0; void L.setStage(0); L.cast({ me: { c: r.c, look: lookFor(r.c, r.skin), x: 0.95, z: 1.1, face: 1, pose: 'win' } }); L.aim([-2.7, 0.95, 4.6], [2.6, 1.5, -0.4], -0.1, true); audio.sfx('unlock', 0.9, { wait: 5.2 }); audio.sfx('cheer', 0.4, { wait: 5.4 });
+  const el = h('div', { class: 'scr ending', style: { '--c': hex(d.color) } }, h('div', { class: 'tale' }, h('h1', null, 'GOOD MORNING'), h('p', null, ENDINGS[d.id]), h('p', { class: 'pay' }, icon('tip'), h('b', null, `+${num(bonus)} tips`), h('span', null, first ? ` for ${d.name}'s first sunrise` : up ? ` for a harder night` : ' overtime pay')), boss ? h('p', { class: 'pay' }, icon('user'), h('b', null, 'CURFEW joins your crew')) : null, (() => { const b = btn('Go home', () => app.go(home), 'go big'); b.dataset.first = '1'; return b; })())); let t = 0;
+  // the sun really comes up: about seven seconds from night to morning
+  return { el, back: () => app.go(home), music: 'menu', leave: () => { L.dawn = 0; }, tick: (dt) => { if (!L.ready) return; t += dt; const k = Math.min(1, Math.max(0, (t - 0.7) / 7)), e = k * k * (3 - 2 * k), q = Math.min(1, t / 11); L.dawn = e; L.aim([-2.7 + 0.5 * q, 0.95 + 0.2 * q, 4.6 - 0.2 * q], [2.6, 1.5, -0.4], -0.1, true); } };
 }
