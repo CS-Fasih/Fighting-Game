@@ -22,7 +22,7 @@ kbd{font:700 1rem Barlow}
 .pp{display:inline-flex;gap:.22rem}.pp i{width:1.25rem;height:.62rem;background:rgba(253,243,223,.22);transform:skewX(-18deg)}.pp i.on{background:var(--yellow)}.paper .pp i{background:rgba(40,28,73,.2)}.paper .pp i.on{background:var(--orange)}
 .stats{display:grid;grid-template-columns:auto 1fr;gap:.18rem .7rem;font:700 1rem/1.15 Barlow;align-items:center}.stats dt{text-transform:capitalize}
 .xp{display:block;height:.62rem;background:#1c1330;border:.12rem solid var(--ink);border-radius:.4rem;overflow:hidden}.xp u{display:block;height:100%;background:linear-gradient(90deg,var(--orange),var(--yellow));transition:width .5s}
-.stamp{font:1.05rem/1 Bungee;font-style:normal;color:#c2243c;border:.18rem solid currentColor;border-radius:.3rem;padding:.24rem .5rem;transform:rotate(-7deg);display:inline-block;white-space:nowrap;mix-blend-mode:multiply}
+.form .stamp.big.long{font-size:1.05rem;top:.55rem;transform:rotate(-4deg)}.stamp{font:1.05rem/1 Bungee;font-style:normal;color:#c2243c;border:.18rem solid currentColor;border-radius:.3rem;padding:.24rem .5rem;transform:rotate(-7deg);display:inline-block;white-space:nowrap;mix-blend-mode:multiply}
 
 /* paper */
 .paper{background:linear-gradient(180deg,rgba(255,255,255,.35),transparent 30%),var(--paper);color:#2a1d3c;border:.2rem solid var(--ink);box-shadow:.4rem .5rem 0 rgba(13,10,24,.7);border-radius:.3rem;padding:1.1rem 1.3rem;position:relative}.paper h3{color:#a3321c}
