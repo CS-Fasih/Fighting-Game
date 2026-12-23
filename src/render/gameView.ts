@@ -25,6 +25,9 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const io = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 /** Renders a match. It only ever reads the simulation. */
+/** arenas under an open sky */
+const SKY = new Set(['rooftop', 'depot', 'ambulance', 'fish', 'flowers', 'cemetery', 'clocktower']);
+
 export class GameView {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(30, 2, 0.1, 80);
   readonly sun = new Sun(); readonly fx = new Fx(); private show = new Spectacle(this.fx); stage: Stage | null = null; private debris: Debris | null = null; views: (FighterView | null)[] = [null, null, null, null]; private trails: (Trail | null)[] = [];
@@ -54,7 +57,7 @@ export class GameView {
     this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
     } finally { done(); }
   }
-  unload() { this.film = null; this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.debris?.dispose(); this.debris = null; this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
+  unload() { this.film = null; this.party = 0; this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.debris?.dispose(); this.debris = null; this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
 
   /** effects for things that just happened */
   events(evs: GameEvent[], s: Match) {
@@ -92,7 +95,8 @@ export class GameView {
         case 'dot': fx.icon(x, y, e.b === 'fire' ? Tile.flame : Tile.leaf, e.b === 'fire' ? 0xff8a2a : 0x8fe05a, 0.2, 1); break; case 'sizzle': fx.icon(x, 0.2, Tile.flame, 0xff8a2a, 0.24, 1.2); break;
         case 'seal': case 'sealed': fx.icon(x, 1.7, Tile.lock, 0xffd75e, 0.34, 0.6); break; case 'slowed': fx.icon(x, 1.6, Tile.clock, 0xffe28a, 0.34, 0.6); break; case 'beat': fx.ring(x, 0.04, 0x5ef2ff, 1.8, 0.28); break;
         case 'thorns': fx.burst(x, 1.1, 'leaf', 6, 3); break; case 'gone': if (e.a === 3) fx.burst(x, y, 'water', 9, 3); break;
-        case 'round': this.show.stop(); fx.clear(); this.debris?.clear(); break;
+        case 'win': this.party = Math.max(s.w0, s.w1) >= s.cfg.rounds && e.w < 2 ? 5 : 0; break;
+        case 'round': this.party = 0; this.show.stop(); fx.clear(); this.debris?.clear(); break;
       }
     }
   }
@@ -118,7 +122,7 @@ export class GameView {
     else if (A.st === St.Cine || B.st === St.Cine) { const f = A.st === St.Cine && A.mv >= 0 ? A : B, dur = ROSTER[f.c].moves[f.mv]?.super?.dur ?? 150, n = Math.floor(f.sf / 38), last = f.sf > dur - 62; mode = 'cine' + this.cineSeed + (last ? 'L' : n); const v = last ? [0.12 * f.face, 6, 1.5] : [[0.62, 4.2, 1.0], [-0.5, 4.5, 1.7], [0.3, 3.7, 0.8], [-0.2, 4.9, 1.9]][n % 4]; const an = v[0] * f.face + (f.sf % 38) * 0.004; P.set(mid + Math.sin(an) * v[1], v[2], Math.cos(an) * v[1]); L.set(mid, 1.15, 0); dark = 0.85; k = 9; }
     else if (A.st === St.Grab || B.st === St.Grab) { P.z = Math.min(P.z, 4.3); P.x += 0.5 * (A.st === St.Grab ? A.face : B.face); P.y = 1.35; k = 5; }
     else if (s.ph === Ph.Ko) { P.z = Math.min(P.z, 4.7); k = 3.5; dark = s.pf < 50 ? 0.4 : 0; const l = A.hp <= 0 ? A : B; L.x = P.x = mix(mid, X(l), 0.4); }
-    else if ((s.ph === Ph.RoundEnd || s.ph === Ph.Over) && s.winner >= 0) { const f = s.winner === 2 ? A : act(s, s.winner), h = H(f), q = io((s.pf + a) / 110); mode = 'win' + s.round; P.set(X(f) + f.face * mix(-0.9, 0.35, q), h * 0.68, mix(4.1, 3.35, q)); L.set(X(f), h * 0.56, 0); k = 6; }
+    else if ((s.ph === Ph.RoundEnd || s.ph === Ph.Over) && s.winner >= 0) { const f = s.winner === 2 ? A : act(s, s.winner), h = H(f), q = io((s.pf + a) / 110); mode = 'win' + s.round; const z = this.views[who(f)]?.zOff ?? 0; P.set(X(f) + f.face * mix(-0.9, 0.35, q), h * 0.66, mix(4.25, 3.6, q) + z); L.set(X(f), h * 0.585, z); k = 6; }
     // hard cuts between shots, smooth inside a shot
     const cut = mode !== this.mode && (this.mode === '' || mode !== 'fight' || this.mode.startsWith('ib') === false && !this.mode.startsWith('win')); const soft = this.mode === 'ib' && mode === 'fight';
     if (cut && !soft) { this.pos.copy(P); this.look.copy(L); } this.mode = mode;
@@ -141,11 +145,24 @@ export class GameView {
     if (this.show.active) { const A = act(s, 0), B = act(s, 1), f = A.st === St.Cine && A.mv >= 0 ? A : B.st === St.Cine && B.mv >= 0 ? B : null; if (!f) this.show.stop(); else { const v = act(s, 1 - f.team), dur = ROSTER[f.c].moves[f.mv].super!.dur; this.show.update(f.sf + alpha, dur, (f.x + v.x) / 2 / M, v.x / M, f.face, this.time, dt); } }
     this.direct(s, alpha, dt);
     if (this.stage) { this.stage.setDark(Math.max(this.dark, s.stopT > 0 ? 0.7 : 0), 1); this.stage.update(this.time, dt, s.f / BEAT); } light.uRimPow.value = 1 + this.dark * 0.8; if (this.stage) this.sun.follow(this.look.x, this.dark, this.stage);
-    this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.fx.parts.update(dt); this.debris?.update(dt); this.scene.fog = this.stage?.fog ?? null; if (this.quality !== 'low' && this.stage?.mirror) this.stage.reflect(this.renderer, this.scene, this.camera, this.noMirror()); this.renderer.render(this.scene, this.camera);
+    this.fx.objects(s.ob, alpha, this.time, dt, EMPTY); this.weather(dt, s); this.fx.parts.update(dt); this.debris?.update(dt); this.scene.fog = this.stage?.fog ?? null; if (this.quality !== 'low' && this.stage?.mirror) this.stage.reflect(this.renderer, this.scene, this.camera, this.noMirror()); this.renderer.render(this.scene, this.camera);
     // keep the frame rate up on weaker phones by trading resolution
     if (dt > 0.0215) {
       if (++this.slow > 80) { this.slow = 0; if (this.scale > 0.7) { this.scale *= 0.86; this.resize(); } else if (this.auto && this.quality !== 'low') { this.best = this.quality === 'high' ? 'medium' : 'low'; this.use(this.best); } else if (this.scale > 0.55) { this.scale *= 0.86; this.resize(); } }
     } else if (this.slow > 0) this.slow -= 0.5;
+  }
+  /** the last win of a match: fireworks where there is a sky, confetti where there is a roof. In the rain it thunders now and then */
+  onSound: ((name: string, vol: number, rate: number, wait: number, pan: number) => void) | null = null;
+  private party = 0; private nextPop = 0; private bolt = 9; private bolt2 = 0;
+  private weather(dt: number, s: Match) {
+    const st = this.stage, P = this.fx.parts, R = (a: number, b: number) => a + Math.random() * (b - a); if (!st) return;
+    if (st.def.air === 'rain' && !this.film) { this.bolt -= dt; if (this.bolt2 > 0 && (this.bolt2 -= dt) <= 0) st.flash(0xffffff, 0.45); if (this.bolt <= 0) { this.bolt = R(11, 26); if (s.ph === Ph.Fight) { st.flash(0xffffff, 0.75); this.bolt2 = 0.15; this.onSound?.('boom', 0.34, 0.36, R(0.3, 0.9), R(-0.5, 0.5)); } } }
+    if (this.party <= 0) return; this.party -= dt; this.nextPop -= dt; if (this.nextPop > 0) return; const X = this.look.x, C = [0xff5aa8, 0x3fd0ff, 0xffd23f, 0x7dffb0, 0xff8a2a, 0xc48aff];
+    if (SKY.has(st.def.id)) {
+      this.nextPop = R(0.16, 0.42); const x = X + R(-6.5, 6.5), y = R(2.7, 4.6), z = R(-9, -7.5), c = C[Math.floor(Math.random() * C.length)], c2 = Math.random() < 0.5 ? 0xffffff : c, v = R(3.2, 5.4), n = 30; P.add({ x, y, z, s0: 1.4, s1: 6, life: 0.4, tile: Tile.glow, color: c, a: 0.85, lift: 2.2 }); P.add({ x, y, z, s0: 1, s1: 3.2, life: 0.2, tile: Tile.star, color: 0xffffff, lift: 2.2 });
+      for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + R(-0.1, 0.1), q = v * (i % 3 ? R(0.85, 1) : R(0.4, 0.7)); P.add({ x, y, z, vx: Math.cos(a) * q, vy: Math.sin(a) * q + 0.5, g: 2.6, drag: 1.5, s0: i % 2 ? 0.62 : 0.5, s1: 0.16, life: R(1, 1.7), tile: i % 2 ? Tile.streak : Tile.glow, stretch: i % 2 ? 0.25 : 0, lift: 2.2, color: i % 3 ? c : c2, add: 0.45 }); }
+      st.flash(c, 0.22); this.onSound?.('boom', 0.16, R(1.5, 2.2), 0.12, R(-0.7, 0.7));
+    } else { this.nextPop = 0.05; for (let i = 0; i < 4; i++) P.add({ x: X + R(-3.6, 3.6), y: R(3.2, 4.2), z: R(-2.6, 0.5), vx: R(-0.5, 0.5), vy: -R(0.4, 1), g: 0.7, drag: 0.9, s0: R(0.05, 0.1), s1: 0.06, rot: R(0, 6), spin: R(-7, 7), life: R(2.2, 3.2), tile: Tile.bit, color: C[Math.floor(Math.random() * C.length)], add: 0 }); }
   }
   private noMirror(): THREE.Object3D[] { const h = this.hideList; h.length = 0; for (const v of this.views) if (v) h.push(v.shadow, ...v.model.lines); return h; }
   private hideList: THREE.Object3D[] = [];

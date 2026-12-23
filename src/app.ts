@@ -28,7 +28,7 @@ export class App {
   screen: Screen | null = null; fight: Fight | null = null; /** the player's buttons do nothing while a menu is open */ locked = true; private last = 0; private busy = false; private fpsT = 0; private fpsN = 0; private pauseEl: { close(): void } | null = null; private afterFight: MakeScreen | null = null;
 
   constructor(root: HTMLElement) {
-    view.root = root; root.append(this.canvas); layout(); this.view = new GameView(this.canvas); this.lobby = new Lobby(this.view.renderer); this.pad = new TouchPad(this.input, save().set);
+    view.root = root; root.append(this.canvas); layout(); this.view = new GameView(this.canvas); this.view.onSound = (name, vol, rate, wait, pan) => audio.sfx(name, vol, { rate, wait, pan }); this.lobby = new Lobby(this.view.renderer); this.pad = new TouchPad(this.input, save().set);
     root.append(h('div', { class: 'vig' }), this.hud.el, this.pad.el, this.ui, this.over, this.door, this.fps); setOverlay(this.over); this.applySettings();
     const fit = () => { layout(); this.view.resize(); this.pad.place(); }; addEventListener('resize', fit); addEventListener('orientationchange', () => window.setTimeout(fit, 120));
     root.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (b) audio.sfx(b.dataset.s ?? 'ok', 0.7); }, true); root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('pointerdown', () => audio.unlock(), true); this.input.onAny = () => audio.unlock();
