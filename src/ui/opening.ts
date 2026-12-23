@@ -13,7 +13,7 @@ type V = [number, number, number];
 interface Shot { stage: number; cast: Record<string, Spot>; /** camera and what it looks at, from the first to the last picture */ p: [V, V]; l: [V, V]; secs: number; text: string; dark?: number; on?: () => void }
 const who = (id: string, x: number, o: Partial<Spot> = {}): Spot => ({ c: charIndex(id), look: {}, x, face: 1, ...o });
 const say = (id: string, line: string, at: number) => window.setTimeout(() => audio.say(id, line), at);
-const SHOTS: Shot[] = [
+export const SHOTS: Shot[] = [
   { stage: 11, cast: {}, p: [[-1.6, 1.0, 6.6], [0.3, 1.9, 4.4]], l: [[0, 2.4, -6], [0, 4.3, -7]], secs: 4.4, text: 'The tower clock stopped at midnight.', on: () => { for (let i = 0; i < 4; i++) audio.sfx('tick', 0.9 - i * 0.12, { wait: 0.2 + i * 0.75, rate: 0.9 - i * 0.14 }); audio.sfx('boom', 0.8, { wait: 3.1, rate: 0.5 }); } },
   { stage: 0, cast: { a: who('joule', 0.95, { z: 0.1, face: -1, pose: 'stance' }) }, p: [[-3.4, 2.5, 5.2], [-0.2, 1.3, 4.1]], l: [[1.5, 2.2, -5], [0.62, 1.22, 0]], secs: 4, text: 'The sun has not come up since.', on: () => audio.sfx('volt', 0.5, { wait: 1.6 }) },
   { stage: 1, cast: { a: who('broth', -0.75, { z: 0.35, pose: 'win' }), b: who('sameday', 0.75, { z: -0.35, face: -1, pose: 'win' }) }, p: [[-2.1, 0.8, 4.2], [0.5, 1.2, 4.3]], l: [[-0.7, 1.2, 0], [0.05, 1.05, 0]], secs: 4.2, text: 'Everybody in Halogen City is still on the night shift.', on: () => audio.sfx('fire', 0.5, { wait: 0.4 }) },

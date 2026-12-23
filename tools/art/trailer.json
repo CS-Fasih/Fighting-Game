@@ -1,9 +1,16 @@
 [
  {
-  "menu": "title",
-  "secs": 2.6,
-  "wait": 7000,
+  "shot": 0,
+  "secs": 2.8,
   "song": "fightA"
+ },
+ {
+  "shot": 4,
+  "secs": 3
+ },
+ {
+  "shot": 5,
+  "secs": 2.6
  },
  {
   "a": [
