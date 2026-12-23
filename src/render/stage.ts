@@ -27,7 +27,7 @@ export const STAGES: StageDef[] = [
 
 /** A place to fight in. */
 export class Stage {
-  readonly group = new THREE.Group(); excite = 0; flashNow = 0; readonly shadowPlane: THREE.Mesh; private dim = { value: 1 }; private mats: { m: THREE.MeshBasicMaterial; k: number }[] = []; private movers: Mover[] = []; mirror: Mirror | null = null; private quiet: THREE.Object3D[] = []; fog: THREE.Fog | null = null; crowd: Crowd | null = null; private textures: THREE.Texture[] = [];
+  readonly group = new THREE.Group(); excite = 0; flashNow = 0; readonly shadowPlane: THREE.Mesh; private dim = { value: 1 }; private mats: { m: THREE.MeshBasicMaterial; k: number }[] = []; private movers: Mover[] = []; mirror: Mirror | null = null; private quiet: THREE.Object3D[] = []; fog: THREE.Fog | null = null; crowd: Crowd | null = null; textures: THREE.Texture[] = [];
   constructor(readonly def: StageDef, built?: Built, normal?: THREE.Texture | null) {
     this.shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(26, 12), new THREE.ShadowMaterial({ opacity: 0.55, color: 0x05030c, depthWrite: false })); this.shadowPlane.rotation.x = -Math.PI / 2; this.shadowPlane.position.y = 0.006; this.shadowPlane.receiveShadow = true; this.shadowPlane.renderOrder = 1; this.group.add(this.shadowPlane);
     if (def.air) { const a = air(def.air === 'steam' ? 'dust' : def.air, def.airColor ?? 0xffffff, light.uTime); this.group.add(a); this.quiet.push(a); }

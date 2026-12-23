@@ -5,7 +5,7 @@ import { M, Ph, St, type GameEvent, type Match } from '../sim/types';
 import { FighterView } from './fighterView';
 import type { Look3D } from './gameView';
 import { loadModel, loadTint } from './actor';
-import { begin } from './assets';
+import { begin, prime } from './assets';
 import { loadMotions } from './motion';
 import { modelId } from './models';
 import { Sun } from './sun';
@@ -24,7 +24,7 @@ export class Lobby {
   private sun = new Sun(); private hide: THREE.Object3D[] = []; private aspect = 0; mirrorOn = true;
   constructor(private r: THREE.WebGLRenderer) { this.scene.add(this.sun.group); }
 
-  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const done = begin(); try { const s = await loadStage(i); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); } finally { done(); } }
+  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const done = begin(); try { const s = await loadStage(i); await prime(this.r, s.textures); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); } finally { done(); } }
   /** camera: where it stands, what it looks at, and how far the picture is pushed sideways (-0.5..0.5 of the screen) to leave room for a panel */
   aim(p: [number, number, number], l: [number, number, number], shift = 0, cut = false) { this.goalP.set(...p); this.goalL.set(...l); this.goalShift = shift; if (cut) { this.pos.copy(this.goalP); this.look.copy(this.goalL); this.shiftX = shift; } }
   /** who stands where; leaves everybody alone who did not change */
@@ -36,7 +36,7 @@ export class Lobby {
   private async enter(k: string, key: string, spot: Spot) {
     const old = this.actors.get(k); const a: Actor = { key, view: old?.view ?? null, spot, t: 0, drop: 0 }; this.actors.set(k, a); const l = spot.look;
     const done = begin(); try {
-      const id = modelId(l.model ?? ROSTER[spot.c].id), [as, tx] = await Promise.all([loadModel(id), l.tint ? loadTint(id, l.tint) : undefined, loadMotions()]); if (this.actors.get(k) !== a) return;
+      const id = modelId(l.model ?? ROSTER[spot.c].id), [as, tx] = await Promise.all([loadModel(id), l.tint ? loadTint(id, l.tint) : undefined, loadMotions()]); await prime(this.r, [...as.maps.flatMap((m) => [m.color, m.normal, m.surface]), ...(tx ?? [])]); if (this.actors.get(k) !== a) return;
       old?.view?.dispose(); const v = new FighterView(as, spot.c, tx); if (l.gold) v.model.gild(); a.view = v; a.t = 0; a.drop = 1; this.scene.add(v.group, v.shadow);
     } finally { done(); }
   }

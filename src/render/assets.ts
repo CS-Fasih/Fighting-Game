@@ -31,6 +31,10 @@ const bundles = new Set<Bundle>();
 export const addBundle = (b: Bundle) => { b.used = ++clock; bundles.add(b); };
 export const touch = (b: Bundle) => { b.used = ++clock; };
 
+const sent = new WeakSet<THREE.Texture>();
+/** hands pictures to the graphics chip one by one, with a breath in between, so nothing stutters when they first appear */
+export async function prime(r: THREE.WebGLRenderer, list: List) { for (const t of list) { if (!t || sent.has(t)) continue; sent.add(t); r.initTexture(t); await new Promise((q) => setTimeout(q)); } }
+
 let loads = 0;
 /** nothing is thrown away while something is being loaded; call the returned function when the new things are in use */
 export function begin(): () => void { loads++; let open = true; return () => { if (!open) return; open = false; if (--loads === 0) tidy(); }; }

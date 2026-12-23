@@ -7,7 +7,7 @@ import { INTRO_FIRST } from '../sim/engine';
 import { FighterView } from './fighterView';
 import { Fx, Spectacle } from './fx';
 import { loadModel, loadTint, setLight, type ModelAsset } from './actor';
-import { begin } from './assets';
+import { begin, prime } from './assets';
 import { guess, setMemory, type Quality } from './device';
 import { loadMotions } from './motion';
 import { modelId } from './models';
@@ -46,6 +46,7 @@ export class GameView {
   async load(cfg: MatchCfg, looks: Look3D[] = []) {
     this.unload(); const done = begin(); try {
     const [stage, , ...as] = await Promise.all([loadStage(cfg.stage), loadMotions(), ...cfg.chars.map(async (c, i) => { if (c < 0) return null; const l = looks[i], a = await loadModel(modelId(l?.model ?? ROSTER[c].id)); return { a, t: l?.tint ? await loadTint(a.meta.id, l.tint) : undefined, g: l?.gold }; })]);
+    await prime(this.renderer, [...(stage as Stage).textures, ...(as as ({ a: ModelAsset; t?: (THREE.Texture | undefined)[] } | null)[]).flatMap((e) => (e ? [...e.a.maps.flatMap((m) => [m.color, m.normal, m.surface]), ...(e.t ?? [])] : []))]);
     this.stage = stage as Stage; this.scene.add(this.stage.group); this.sun.setup(this.stage, this.renderer, this.scene);
     cfg.chars.forEach((c, i) => { const e = as[i] as { a: ModelAsset; t?: (THREE.Texture | undefined)[]; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
     this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
