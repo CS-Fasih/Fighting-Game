@@ -61,18 +61,24 @@ def mend(v, f, a, view, drawing, below, log=print, save=None):
         qz = np.nan_to_num(Z)[y0:y1, x0:x1][rz]; gx_, gy_ = (qx - qx.mean()) / 20., (qy - qy.mean()) / 20.; Aq = np.stack([np.ones(len(qx)), gx_, gy_, gx_ ** 2, gy_ ** 2, gx_ * gy_], 1); rs = qz - Aq @ np.linalg.lstsq(Aq, qz, rcond=None)[0]
         if np.percentile(np.abs(rs), 80) > .009: continue                                    # across a gap, like arm and body: leave it alone
         if ok[y0:y1, x0:x1][ring].mean() > .72 and on[y0:y1, x0:x1][ring].mean() > .97: seed = np.zeros((H, W), bool); seed[y0:y1, x0:x1] = m; mask |= seed | ndi.binary_propagation(seed, mask=(here > 12) & on & ndi.binary_dilation(seed, iterations=16)); num += 1
-    if save is not None: cv2.imwrite(save, np.concatenate([np.where(on[..., None], im, 128), np.where(on[..., None], pic, 128), np.where(mask[..., None], [255, 0, 0], np.where(on[..., None], np.clip(dif, 0, 60)[..., None] * 4 * np.ones(3), 0))], 1)[..., ::-1].astype(np.uint8))
-    if not num: log("no dents to mend"); return v, a
-    mask = ndi.binary_dilation(mask, iterations=12) & on; px, py = (v[:, 0] - c[0]) * k + W / 2 - .5, H / 2 - (v[:, 2] - c[2]) * k - .5; Zn = np.where(on, np.nan_to_num(Z), np.nan)
+    # pinholes: tiny spots of another colour in the middle of cloth that fits
+    med = lab(cv2.medianBlur(np.clip(im, 0, 255).astype(np.uint8), 19).reshape(-1, 3)).reshape(H, W, 3) * [.55, 1, 1]; spot = on & (pa > .9) & (zz < below) & (ndi.distance_transform_edt(on) > 5) & (apart(lab(bl(im, .7)).reshape(H, W, 3) * [.55, 1, 1], med) > 13) & (apart(L2, med) < 13)
+    lb2, n2 = ndi.label(spot, np.ones((3, 3))); small = np.zeros((H, W), bool); pins = 0
+    for i, sl in enumerate(ndi.find_objects(lb2)):
+        m = lb2[sl] == i + 1; ar = m.sum()
+        if 4 <= ar <= 260: small[sl] |= m; pins += 1
+    if save is not None: cv2.imwrite(save, np.concatenate([np.where(on[..., None], im, 128), np.where(on[..., None], pic, 128), np.where(small[..., None], [0, 255, 0], np.where(mask[..., None], [255, 0, 0], np.where(on[..., None], np.clip(dif, 0, 60)[..., None] * 4 * np.ones(3), 0)))], 1)[..., ::-1].astype(np.uint8))
+    if not num and not pins: log("no dents to mend"); return v, a
+    mask = (ndi.binary_dilation(mask, iterations=12) | ndi.binary_dilation(small, iterations=5)) & on; px, py = (v[:, 0] - c[0]) * k + W / 2 - .5, H / 2 - (v[:, 2] - c[2]) * k - .5; Zn = np.where(on, np.nan_to_num(Z), np.nan)
     # the front surface inside the spot, carried on smoothly from its surroundings
     from scipy.sparse import coo_matrix, diags, identity; from scipy.sparse.linalg import spsolve
     zone = ndi.binary_dilation(mask, iterations=3) & on; ii = np.full((H, W), -1); yy_, xx_ = np.nonzero(zone); ii[yy_, xx_] = np.arange(len(yy_)); e = []
     for dy, dx in ((0, 1), (1, 0)): j = ii[np.minimum(yy_ + dy, H - 1), np.minimum(xx_ + dx, W - 1)]; q = (j >= 0) & (j != np.arange(len(yy_))); e.append(np.stack([np.nonzero(q)[0], j[q]], 1))
     e = np.concatenate(e); G = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(yy_), len(yy_))).tocsr(); G = G + G.T; Lm = diags(np.asarray(G.sum(1)).ravel()) - G; B = (Lm.T @ Lm + .02 * Lm).tocsr(); fr, bd = np.nonzero(mask[yy_, xx_])[0], np.nonzero(~mask[yy_, xx_])[0]; zv = Zn[yy_, xx_]; x = spsolve(B[fr][:, fr].tocsc(), -(B[fr][:, bd] @ zv[bd])); Zs = np.where(on, np.nan_to_num(Z), 0.).astype(np.float32); Zs[yy_[fr], xx_[fr]] = x
-    zf = ndi.map_coordinates(Zs, [py, px], order=1, mode='nearest'); iy, ix = np.clip(py.round().astype(int), 0, H - 1), np.clip(px.round().astype(int), 0, W - 1); inn = mask[iy, ix] & (v[:, 1] - zf < .05) & (v[:, 1] - zf > -.03); soft = np.clip(ndi.distance_transform_edt(mask)[iy, ix] / 5, 0, 1); v = v.copy(); v[inn, 1] = v[inn, 1] * (1 - soft[inn]) + zf[inn] * soft[inn]
+    zf = ndi.map_coordinates(Zs, [py, px], order=1, mode='nearest'); iy, ix = np.clip(py.round().astype(int), 0, H - 1), np.clip(px.round().astype(int), 0, W - 1); inn = mask[iy, ix] & (v[:, 1] - zf < .05) & (v[:, 1] - zf > -.03); soft = np.clip(ndi.distance_transform_edt(mask)[iy, ix] / 3.5, 0, 1); v = v.copy(); v[inn, 1] = v[inn, 1] * (1 - soft[inn]) + zf[inn] * soft[inn]
     a = a.copy(); a[inn, :3] = pic[iy[inn], ix[inn]]; q = np.nonzero(ndi.binary_dilation(mask, iterations=4)[iy, ix] & ~inn & (np.abs(v[:, 1] - zf) < .02))[0]
     if len(q): j = cKDTree(v[q]).query(v[inn])[1]; a[inn, 3:] = a[q[j], 3:]
-    log(f"{num} dents mended, {int(inn.sum())} points"); return v.astype(np.float32), a
+    log(f"{num} dents and {pins} pinholes mended, {int(inn.sum())} points"); return v.astype(np.float32), a
 def project(C, hit, q, qn, view, drawing, log=print, save=None):
     """C: texture (first three channels colour); q, qn: place and normal of every filled dot in sculpt space (z up, front -y); drawing: RGBA cut-out the sculpt was made from"""
     im, Z, on, (k, c, W, H) = view; D = np.asarray(drawing).astype(np.float32); al = D[..., 3] > 200; ys, xs = np.nonzero(al); yy, xx = np.nonzero(on); s = (ys.max() - ys.min()) / (yy.max() - yy.min()); ox, oy = (xs.min() + xs.max()) / 2 - s * (xx.min() + xx.max()) / 2, ys.min() - s * yy.min()

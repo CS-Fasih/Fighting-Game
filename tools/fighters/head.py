@@ -12,7 +12,7 @@ MOODS = {  # face muscles per expression: (muscle, amount)
  'teeth': [('mouth-part-later', .5), ('mouth-upward-retraction', 1.1), ('mouth-retraction', .8), ('nose-left-elevation', .8), ('nose-right-elevation', .8)],
  'smile': [('mouth-corner-puller', 1.25), ('eye-left-slit', .45), ('eye-right-slit', .45), ('mouth-elevation', .15)],
  'sad': [('eyebrows-left-inner-up', 1.7), ('eyebrows-right-inner-up', 1.7), ('mouth-depression', 1.1), ('eye-left-slit', .6), ('eye-right-slit', .6), ('eyebrows-left-down', .35), ('eyebrows-right-down', .35)]}
-SOFT = dict(joule='bob', lullaby='bob', dirtnap='bob', sameday='bob', brine='beard', bramble='afro', broth='bun')
+SOFT = dict(joule='bob', lullaby='bob', dirtnap='bob', sameday='bob', brine='beard', bramble='afro', broth='bun', velvet='bun')
 SHADES = {'curfew'}
 CHEEK = [50, 280, 205, 425, 118, 347, 101, 330, 36, 266, 187, 411]
 def tg_of(tri, f, n):
