@@ -19,7 +19,7 @@ def build():
         if kind == 'sun': d.ellipse([30, 60, 98, 128], fill='#ffffff')
         if kind == 'sea': [d.arc([x, 170 + 16 * k, x + 32, 186 + 16 * k], 180, 360, fill='#ffffff', width=3) for k in range(4) for x in range(-16 * (k % 2), 128, 32)]
         if kind == 'star': [d.regular_polygon((r.randrange(10, 118), r.randrange(10, 240), r.randrange(3, 9)), 4, fill='#ffffff') for _ in range(18)]
-        beh.append(K.picture(f'beh{i}', im, emit=2.4))
+        beh.append(K.picture(f'beh{i}', im, emit=1.15))
     # back wall, two floors of doors with a gallery
     K.quad('paper', (-18, 1.0, -7), (18, 1.0, -7), (18, 8.2, -7), (-18, 8.2, -7)); K.box('panelw', 36, 1.0, .1, 0, 0, -7); K.box('goldt', 36, .06, .16, 0, 1.0, -6.98); [K.box('woodd', 1.1, .62, .03, -17.2 + 1.35 * k, .2, -6.93) for k in range(27)]
     P = [K.sign(t, .3, .16, '#e8b64a', '#22180a', emit=0., px=300) for t in ('13', '7B', 'NO', '404', 'EXIT', '1/2', '12', 'IN', 'OUT', '99')]; i = 0

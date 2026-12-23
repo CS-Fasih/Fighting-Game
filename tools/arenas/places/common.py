@@ -164,7 +164,7 @@ def door(K, col, x, y, z, w=1., h=2.1, frame='gold', knob='gold', open_=0., glow
     """a panelled door in its frame; open_ in degrees; a moving one swings by itself"""
     with K.at((x, y, z)):
         t = .1; K.box(frame, t, h + t, .16, -w / 2 - t / 2, 0, 0, bevel=.015); K.box(frame, t, h + t, .16, w / 2 + t / 2, 0, 0, bevel=.015); K.box(frame, w + 2.6 * t, t * 1.1, .2, 0, h, 0, bevel=.02)
-        if glow: K.quad(glow, (-w / 2, 0, -.05), (w / 2, 0, -.05), (w / 2, h, -.05), (-w / 2, h, -.05), uv=(0, 0, 1, 1))
+        if glow: K.quad(glow, (-w / 2, 0, .007), (w / 2, 0, .007), (w / 2, h, .007), (-w / 2, h, .007), uv=(0, 0, 1, 1))      # in front of rails and panels of the wall, inside the closed leaf
         K.push((-w / 2, 0, .02), yaw=0)
         if name: K.moving(name, kind='door', open=round(math.radians(open_), 3), every=round(5 + phase * 3, 2), phase=round(phase * 7, 2))
         with K.at((0, 0, 0), yaw=0 if name else -open_):
