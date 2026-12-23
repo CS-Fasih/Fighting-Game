@@ -64,6 +64,14 @@ With `npm run dev` running:
 | `/dev/show.html`, `/dev/show.html?small=1` | all big and small props |
 | `/dev/poster.html?who=joule:0:0:win0` | a fighter on a clear background |
 
+Three programs play the game by themselves in a browser (they need Playwright and `npm run dev`):
+
+| Program | Checks |
+|---|---|
+| `node tools/check/finale.mjs` | the boss fight through the real menus: fight, replay, report, sunrise |
+| `node tools/check/online.mjs quick end` | two phones find each other, fight to the end and play again (also `room leave`, `team`; needs `npm run server:dev`) |
+| `node tools/check/soak.mjs` | many fights in a row; the graphics memory must not grow |
+
 ## Sound
 
 * `tools/audio/sfx.py` creates every effect, `tools/audio/music.py` every song. They are programs, not recordings.
