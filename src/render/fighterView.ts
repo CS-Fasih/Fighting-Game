@@ -209,7 +209,7 @@ export class FighterView {
     const key = this.act(s, f, o, al), G = this.goal;
     if (key !== this.lastKey) { this.from.copy(this.cur); this.blend = 0; const quick = f.st === St.Atk || f.st === St.BlockS || f.st === St.HitS || f.st === St.HitC || f.st === St.AirHit; this.blendLen = f.st === St.Cine ? 0.05 : quick ? 0.055 : f.st === St.Idle ? 0.16 : 0.1; this.lastKey = key; }
     // sidestep swings the fighter around the opponent, toward or away from the camera
-    const zt = f.st === St.Side ? Math.sin(clamp01((f.sf + al) / 22) * Math.PI) * (f.r3 ? 0.62 : -0.62) : f.st === St.TagOut ? -0.35 : 0; this.zOff += (zt - this.zOff) * Math.min(1, dt * 26); if (f.st === St.Grabbed) { x = o.x / M + o.face * this.grabX; y = this.grabY; }
+    const zt = f.st === St.Side ? Math.sin(clamp01((f.sf + al) / 22) * Math.PI) * (f.r3 ? 0.62 : -0.62) : f.st === St.TagOut ? -0.35 : f.st === St.Win && o.st === St.Ko && Math.abs(f.x - o.x) < 1.6 * M ? 0.66 /* the winner steps in front of whoever lies there */ : 0; this.zOff += (zt - this.zOff) * Math.min(1, dt * (f.st === St.Win ? 5 : 26)); if (f.st === St.Grabbed) { x = o.x / M + o.face * this.grabX; y = this.grabY; }
     if (this.planted && y <= 0.01) this.walk(G, x, this.zOff, face, dt, 1, speed); else { const leg = this.model.rig.leg; for (let i = 0; i < 2; i++) { const t = this.feet[i]; t.x = x + this.cur.foot[i * 3] * leg * face; t.z = this.zOff + this.cur.foot[i * 3 + 2] * leg; t.t = 1; t.ok = true; } }
     if (f.st !== St.Frozen) { if (this.blend < 1) { this.blend = Math.min(1, this.blend + dt / this.blendLen); this.cur.mix(this.from, G, io(this.blend)); } else this.cur.copy(G); }
 
