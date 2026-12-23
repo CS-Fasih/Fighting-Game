@@ -12,10 +12,13 @@ FIGHT SHIFT: Tag Team Fighting
 
 The tower clock stopped at midnight. The sun has not come up since. In Halogen City everybody is still on the night shift, and everybody has had enough.
 
-FIGHT SHIFT is a 3D fighting game drawn like a comic. Pick a sign fitter with neon fists, a noodle chef who boils over, a gravedigger who refuses to stay down, or ten others. Then punch in.
+FIGHT SHIFT is a full 3D fighting game with the look of a neon comic. Pick a sign fitter with neon fists, a noodle chef who boils over, a gravedigger who refuses to stay down, or ten others. Then punch in.
 
 THIRTEEN WORKERS, THIRTEEN WAYS TO FIGHT
 Every fighter has about 30 moves, four or more job powers, their own special ability and a finisher you will want to show people. Wet floors, slow doors, shock paddles, frozen tuna: if it is part of the job, it is part of the fight.
+
+REAL 3D, EVERYWHERE
+Thirteen complete 3D fighters who move like real people, thirteen 3D places from a neon noodle alley to the top of the clock tower, and a crowd that cheers. Throw somebody into a wall and the lamps swing. Every last knockout is shown once more in slow motion.
 
 REAL FIGHTING, MADE FOR THUMBS
 Launch opponents and keep them in the air. Block high and low, step around attacks, break throws, bounce people off walls. Tapping one button already gives you a combo. Learning the rest is up to you.
