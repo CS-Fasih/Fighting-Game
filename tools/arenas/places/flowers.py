@@ -41,7 +41,7 @@ def build():
     for s in (-1, 1):
         for k in range(4): K.box('stonew', .5, .5, 1.02, s * 6.35, 0, -1.9 + 1.06 * k, bevel=.03); K.box('soil', .4, .03, .9, s * 6.35, .49, -1.9 + 1.06 * k); bouquet(K, 'tin', [P[(k * 2) % 7], P[(k + 4) % 7]], s * 6.35, .45, -1.9 + 1.06 * k, 20, .36, .34, seed=k + (s > 0) * 9, bucket=False)
     with K.at((-2.6, 0, -4.4), yaw=20): K.lathe('tin', [(0, 0), (.16, 0), (.17, .3), (.12, .36), (0, .36)], 0, 0, 0, 14); K.tube('tin', [(.15, .1, 0), (.32, .22, 0), (.42, .4, 0)], .025, 6); K.tube('tin', [(-.12, .34, 0), (-.05, .5, 0), (.1, .46, 0), (.12, .34, 0)], .014, 5)
-    K.box('woodp', .06, .8, .6, 2.7, 0, -4.2); n = K.sign('TODAY\nROSES\nBRUISES', .8, 1.0, '#26332c', '#fff6d8', emit=0.); K.push((2.7, .02, -4.15), pitch=-10); K.board(n, .8, 1.0, 0, 0, 0, d=.05, frame='woodp'); K.pop()
+    K.box('woodp', .06, .78, .45, 2.7, 0, -4.44); n = K.sign('TODAY\nROSES\nBRUISES', .8, 1.0, '#26332c', '#fff6d8', emit=0.); K.push((2.7, .02, -4.15), pitch=-10); K.board(n, .8, 1.0, 0, 0, 0, d=.05, frame='woodp'); K.pop()
     # night in the glass house: fairy lights on the arches, lanterns on the carts, a glowing fountain
     for z in (-3.45, -7.25):
         for a in np.linspace(.1, math.pi - .1, 30 if z > -5 else 22): p = (8.72 * math.cos(a), 3.6 + 3.9 * math.sin(a), z); K.ball('bulbw', .045, *p, 6); K.glow(p, '#ffd28a', .42)
