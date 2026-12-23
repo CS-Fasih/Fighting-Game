@@ -42,7 +42,7 @@ export class GameView {
   setQuality(want: Quality | 'auto') { this.auto = want === 'auto'; if (want === 'auto') { this.best ??= guess(this.renderer); want = this.best; } setMemory(want); this.use(want); }
   get level() { return this.quality; }
   private auto = false; private best: Quality | null = null;
-  private use(q: Quality) { this.quality = q; this.scale = 1; this.slow = 0; this.resize(); this.sun.quality(q); setLight(q !== 'high'); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; this.debris?.lines(q !== 'low'); }
+  private use(q: Quality) { this.quality = q; this.scale = 1; this.slow = 0; this.resize(); this.sun.quality(q); setLight(q !== 'high'); for (const v of this.views) if (v) for (const l of v.model.lines) l.visible = q !== 'low'; this.debris?.lines(q !== 'low'); this.stage?.crowd?.thin(q === 'low' ? 0.55 : 1); }
   resize() {
     const w = Math.max(2, this.canvas.clientWidth || innerWidth), h = Math.max(2, this.canvas.clientHeight || innerHeight); const cap = this.quality === 'high' ? 1.75 : this.quality === 'medium' ? 1.4 : 0.95;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.getDrawingBufferSize(light.uRes.value); this.stage?.mirror?.size(this.quality === 'high' ? 320 : 160, w / h);

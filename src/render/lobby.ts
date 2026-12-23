@@ -24,7 +24,7 @@ export class Lobby {
   private sun = new Sun(); private hide: THREE.Object3D[] = []; private aspect = 0; mirrorOn = true;
   constructor(private r: THREE.WebGLRenderer) { this.scene.add(this.sun.group); }
 
-  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const done = begin(); try { const s = await loadStage(i); await prime(this.r, s.textures); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); } finally { done(); } }
+  async setStage(i: number) { if (this.stageId === i) return; this.stageId = i; const done = begin(); try { const s = await loadStage(i); await prime(this.r, s.textures); if (this.stageId !== i) { s.dispose(); return; } this.stage?.dispose(); this.stage = s; s.crowd?.thin(this.mirrorOn ? 1 : 0.55); this.aspect = 0; this.scene.add(s.group); this.sun.setup(s, this.r, this.scene); } finally { done(); } }
   /** camera: where it stands, what it looks at, and how far the picture is pushed sideways (-0.5..0.5 of the screen) to leave room for a panel */
   aim(p: [number, number, number], l: [number, number, number], shift = 0, cut = false) { this.goalP.set(...p); this.goalL.set(...l); this.goalShift = shift; if (cut) { this.pos.copy(this.goalP); this.look.copy(this.goalL); this.shiftX = shift; } }
   /** who stands where; leaves everybody alone who did not change */

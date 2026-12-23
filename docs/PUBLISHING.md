@@ -71,6 +71,7 @@ Create app: name FIGHT SHIFT, type Game, Free. Then use the files in `store/`:
 | App icon 512 x 512 | `store/graphics/icon-512.png` |
 | Feature graphic 1024 x 500 | `store/graphics/feature-1024x500.png` |
 | Phone screenshots | `store/screenshots/` |
+| Video (optional, but it sells) | `store/trailer.mp4`: upload it to YouTube as public or unlisted, without ads, and paste the link |
 | Privacy policy address | `https://YOUR-SERVER/privacy` |
 | Data safety, content rating, target age | the answers in `store/listing.md` |
 

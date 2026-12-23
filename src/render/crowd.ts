@@ -66,12 +66,16 @@ export class Crowd {
   readonly group = new THREE.Group(); private ex = { value: 0 };
   /** excite: how wild the fight is right now */
   update(excite: number, dt: number) { const g = Math.min(1.15, excite); this.ex.value += (g - this.ex.value) * Math.min(1, dt * (g > this.ex.value ? 7 : 1.4)); }
-  static async load(spots: Spot[], seed: number, time: { value: number }, dim: { value: number }, tone: THREE.Color): Promise<Crowd | null> {
-    if (!spots.length || !FANS.length) return null; const c = new Crowd(), kinds = Math.min(FANS.length, 7), use = Array.from({ length: kinds }, (_, i) => FANS[(seed * 3 + i) % FANS.length]), lots: Spot[][] = use.map(() => []); spots.forEach((s, i) => lots[(i * 5 + (s[4] >> 3)) % kinds].push(s));
+  private kinds: { g: THREE.InstancedBufferGeometry; at: number[] }[] = []; private shade!: THREE.InstancedMesh;
+  /** weak phones draw a part of the audience only */
+  thin(part: number) { const n = Math.ceil(this.shade.instanceMatrix.count * part); this.shade.count = n; for (const k of this.kinds) k.g.instanceCount = k.at.filter((i) => i < n).length; }
+  static async load(all: Spot[], seed: number, time: { value: number }, dim: { value: number }, tone: THREE.Color): Promise<Crowd | null> {
+    if (!all.length || !FANS.length) return null; const spots = all.map((s, i) => ({ s, k: (Math.sin(i * 78.233 + 4) * 43758.5453) % 1 })).sort((a, b) => a.k - b.k).map((q) => q.s); // mixed, so that a thinner audience has no gaps
+    const at: number[][] = [], c = new Crowd(), kinds = Math.min(FANS.length, 7), use = Array.from({ length: kinds }, (_, i) => FANS[(seed * 3 + i) % FANS.length]), lots: Spot[][] = use.map(() => []); spots.forEach((s, i) => { const k = (i * 5 + (s[4] >> 3)) % kinds; lots[k].push(s); (at[k] ??= []).push(i); });
     const rnd = (a: number) => { const x = Math.sin(a * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
-    const sh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.95, 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false, color: 0x000000, opacity: 0.6 }), spots.length), mt = new THREE.Matrix4(); spots.forEach((s, i) => sh.setMatrixAt(i, mt.makeTranslation(s[0], s[1] + 0.012, s[2]))); sh.frustumCulled = false; sh.renderOrder = 1; c.group.add(sh);
+    const sh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.95, 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false, color: 0x000000, opacity: 0.6 }), spots.length), mt = new THREE.Matrix4(); spots.forEach((s, i) => sh.setMatrixAt(i, mt.makeTranslation(s[0], s[1] + 0.012, s[2]))); sh.frustumCulled = false; sh.renderOrder = 1; c.group.add(sh); c.shade = sh;
     await Promise.all(use.map(async (id, k) => {
-      const list = lots[k]; if (!list.length) return; const b = await bake(id), g = new THREE.InstancedBufferGeometry(); g.index = b.geo.index; g.setAttribute('position', b.geo.attributes.position); g.setAttribute('uv', b.geo.attributes.uv); g.instanceCount = list.length;
+      const list = lots[k]; if (!list.length) return; const b = await bake(id), g = new THREE.InstancedBufferGeometry(); g.index = b.geo.index; g.setAttribute('position', b.geo.attributes.position); g.setAttribute('uv', b.geo.attributes.uv); g.instanceCount = list.length; c.kinds.push({ g, at: at[k] });
       const ip = new Float32Array(list.length * 4), iw = new Float32Array(list.length * 4), il = new Float32Array(list.length * 3);
       list.forEach((s, i) => { const q = s[4] + i * 17.3 + k * 91; ip.set([s[0], s[1], s[2], (s[3] * Math.PI) / 180], i * 4); iw.set([0.12 + 0.75 * rnd(q), rnd(q + 1), Math.floor(rnd(q + 2) * 2.999), rnd(q + 3)], i * 4); il.set(s[5] !== undefined ? [s[5]!, s[6]!, s[7]!] : [tone.r, tone.g, tone.b], i * 3); });
       g.setAttribute('iPos', new THREE.InstancedBufferAttribute(ip, 4)); g.setAttribute('iWho', new THREE.InstancedBufferAttribute(iw, 4)); g.setAttribute('iLight', new THREE.InstancedBufferAttribute(il, 3));
