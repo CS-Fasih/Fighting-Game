@@ -103,6 +103,11 @@ export class FighterView {
   private runLegs(o: Body, frame: number, amt: number) { if (!hasMotion('run') || amt <= 0) return; const b = sampleFrame('run', frame, this.b1); for (const i of [B.hips, B.thighL, B.shinL, B.footL, B.toeL, B.thighR, B.shinR, B.footR, B.toeR]) this.mixBone(o, b, i, amt); for (let i = 0; i < 6; i++) o.foot[i] += (b.foot[i] - o.foot[i]) * amt; for (let i = 0; i < 3; i++) o.hip[i] += (b.hip[i] - o.hip[i]) * amt; }
   private mixBone(o: Body, b: Body, i: number, t: number) { o.mixPart(b, t, [i]); }
 
+  /** hard blows send the body flying like a corkscrew: a turn around its own long axis */
+  private screw(o: Body, a: number) {
+    qa.set(o.q[0], o.q[1], o.q[2], o.q[3]); V1.set(0, 1, 0).applyQuaternion(qa); qb.setFromAxisAngle(V1, a);
+    for (let n = 0; n < o.q.length; n += 4) { qa.set(o.q[n], o.q[n + 1], o.q[n + 2], o.q[n + 3]).premultiply(qb); o.q[n] = qa.x; o.q[n + 1] = qa.y; o.q[n + 2] = qa.z; o.q[n + 3] = qa.w; }
+  }
   /** the winner looks at the player, not at their own shoes */
   private meetEye(o: Body, k: number) { for (const [i, t] of [[B.neck, k * 0.5], [B.head, k]] as const) { const n = i * 4; qa.set(o.q[n], o.q[n + 1], o.q[n + 2], o.q[n + 3]).slerp(qb.set(-0.02, 0.07, 0, 1).normalize(), t); o.q[n] = qa.x; o.q[n + 1] = qa.y; o.q[n + 2] = qa.z; o.q[n + 3] = qa.w; } }
 
@@ -137,7 +142,8 @@ export class FighterView {
       }
       case St.AirHit: case St.Ko: {
         this.mood = 'pain'; G.fist[0] = G.fist[1] = 0.25; const heavy = (f.used & 4) !== 0 || f.combo > 5, v = clamp01(0.5 - f.vy / 1500); if (f.y <= 0 && st === St.Ko && f.sf > 6) { this.lie(k); key = 'ko'; this.mood = 'out'; break; }
-        const name = heavy && f.c !== 1 ? 'tumble2' : 'fallback'; if (!play(name, name === 'fallback' ? 0.16 + 0.7 * v : 0.12 + 0.74 * v)) { setPose(g, S, { flip: 34 + 60 * v }); done(); } G.hip[1] = 0.95 - 0.62 * v * v; for (const i of [1, 4]) G.foot[i] += 0; G.grip[0] = G.grip[1] = 0; if (name === 'fallback') { const fl = Math.sin(this.clock * 13) * 0.14; G.turn(ARM_LEAD, fl, 0, 0.35 + fl).turn(ARM_REAR, -fl, 0, 0.35 - fl); } key = 'air' + f.combo; break;
+        if (!play('fallback', 0.16 + 0.7 * v)) { setPose(g, S, { flip: 34 + 60 * v }); done(); } G.hip[1] = 0.95 - 0.62 * v * v; for (const i of [1, 4]) G.foot[i] += 0; G.grip[0] = G.grip[1] = 0; const fl = Math.sin(this.clock * 13) * 0.14; G.turn(ARM_LEAD, fl, 0, 0.35 + fl).turn(ARM_REAR, -fl, 0, 0.35 - fl);
+        const turns = (heavy ? 2 : 0) + (this.lastFall === 'tumble1' ? 1 : 0); if (turns) this.screw(G, (this.id.length & 1 ? 1 : -1) * Math.PI * turns * io(clamp01((v - 0.1) / 0.72))); key = 'air' + f.combo; break;
       }
       case St.Down: this.lie(k); this.mood = 'pain'; break;
       case St.GetUp: {
