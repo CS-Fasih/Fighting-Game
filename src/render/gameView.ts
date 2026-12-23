@@ -105,7 +105,7 @@ export class GameView {
     const A = act(s, 0), B = act(s, 1), P = T1, L = T2; let mode = 'fight', k = 7;
     const X = (f: typeof A) => this.views[who(f)]?.group.position.x ?? f.x / M, H = (f: typeof A) => this.views[who(f)]?.model.rig.height ?? 1.75;
     const ax = X(A), bx = X(B), sep = Math.abs(ax - bx), top = Math.max(A.y, B.y) / M, asp = this.camera.aspect; const need = (w: number) => w / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * asp);
-    const tall = Math.max(H(A), H(B)); let mid = Math.max(-3.9, Math.min(3.9, (ax + bx) / 2)); let dist = Math.max(4.75 + (tall - 1.75) * 1.2, need(sep + 2.15)) + top * 0.55; P.set(mid, 1.26 + top * 0.22, dist); L.set(mid, 1.0 + (tall - 1.75) * 0.35 + top * 0.36, 0);
+    const tall = Math.max(H(A), H(B)); let mid = Math.max(-3.9, Math.min(3.9, (ax + bx) / 2)); let dist = Math.max(4.75 + (tall - 1.75) * 1.2, need(sep + 2.15)) + top * 0.85; P.set(mid, 1.26 + top * 0.3, dist); L.set(mid, 1.0 + (tall - 1.75) * 0.35 + top * 0.56, 0);
     // the camera walks around the pair: it turns toward the middle of the arena near the edges and swings along when somebody steps aside
     const za = this.views[who(A)]?.group.position.z ?? 0, zb = this.views[who(B)]?.group.position.z ?? 0, line = Math.atan2(zb - za, Math.max(0.9, sep)) * (bx >= ax ? 1 : -1); const want = mid * 0.032 + Math.max(-0.3, Math.min(0.3, line * 0.75)); this.orbit += (want - this.orbit) * Math.min(1, dt * (Math.abs(line) > 0.03 ? 6 : 2.2));
     P.x = mid + Math.sin(this.orbit) * dist + Math.sin(this.time * 0.61) * 0.018; P.z = Math.cos(this.orbit) * dist; P.y += Math.sin(this.time * 0.83) * 0.01;
