@@ -13,7 +13,7 @@ class Wire {
   send(to: number, d: ArrayBuffer) { this.sent++; this.bytes += d.byteLength; if (this.rand() < this.loss) return; this.q.push({ at: this.t + this.ms + this.rand() * this.jitter, to, d }); }
 }
 
-function play(cfg: MatchCfg, humans: number[], net: [number, number, number], seconds: number, drop?: { player: number; at: number }) {
+function play(cfg: MatchCfg, humans: number[], net: [number, number, number], seconds: number, drop?: { player: number; at: number }, watch?: (t: number, S: Map<number, RollbackSession>) => void) {
   const w = new Wire(...net); let r = 99; const rand = () => (r = (r * 48271) % 0x7fffffff) / 0x7fffffff;
   const S = new Map(humans.map((p) => [p, new RollbackSession(cfg, p, humans, (d) => { for (const q of humans) if (q !== p) w.send(q, d); }, 2)])); const held = new Map(humans.map((p) => [p, 0])); let bad = 0; const gone = new Set<number>(); let cutDone = false;
   for (const s of S.values()) s.onDesync = () => bad++;
@@ -23,6 +23,7 @@ function play(cfg: MatchCfg, humans: number[], net: [number, number, number], se
     if (drop && w.t / 1000 > drop.at) gone.add(drop.player);
     if (drop && !cutDone && w.t / 1000 > drop.at + 1.2) { cutDone = true; const rest = humans.filter((p) => !gone.has(p)); const f = Math.max(...rest.map((p) => S.get(p)!.lastFrom(drop.player))); for (const p of rest) S.get(p)!.cut(drop.player, f + 1, drop.player ^ 1); }
     for (const p of humans) { if (gone.has(p)) continue; const s = S.get(p)!; if (rand() < 0.05) held.set(p, Math.floor(rand() * 16) | (rand() < 0.6 ? [BTN.P, BTN.K, BTN.H, BTN.S, BTN.X, BTN.T][Math.floor(rand() * 6)] : 0)); for (const e of s.tick(1 / 120, () => [held.get(p)!])) evs.get(p)!.push(e.t); frames++; if (s.stats.stalled) stalls++; }
+    watch?.(w.t / 1000, S);
   }
   return { S, bad, w, stalls: stalls / frames, evs, gone };
 }
@@ -39,6 +40,10 @@ describe('online play', () => {
   it('two friends against computer opponents', () => { const r = play({ ...base, chars: [0, 3, 1, 5], owner: [0, 1, 2, 2], ai: [0, 0, 6, 0] }, [0, 1], [40, 20, 0.03], 40); expect(r.bad).toBe(0); expect(same(r.S).ok).toBe(true); });
   it('when a partner drops out, the other player takes over both fighters and everyone stays in sync', () => {
     const r = play({ ...base, chars: [0, 3, 1, 5], owner: [0, 1, 2, 3], rounds: 3 }, [0, 1, 2, 3], [40, 15, 0.03], 40, { player: 1, at: 9 }); expect(r.bad).toBe(0); const c = same(r.S, r.gone); expect(c.ok).toBe(true); expect(c.f).toBeGreaterThan(1500); expect(r.S.get(0)!.cur.o[1]).toBe(0);
+  });
+  it('both phones know the result soon after the last round, even on a slow line', () => {
+    const over = new Map<number, number>(), known = new Map<number, number>(); const r = play({ ...base, rounds: 1, time: 20 }, [0, 2], [75, 30, 0.08], 60, undefined, (t, S) => { for (const [p, s] of S) { if (s.cur.ph === Ph.Over && !over.has(p)) over.set(p, t); if (s.settled && !known.has(p)) known.set(p, t); } });
+    expect(over.size).toBe(2); expect(known.size).toBe(2); for (const [p, t] of known) expect(t - over.get(p)!).toBeLessThan(0.6); expect(r.S.get(0)!.cur.winner).toBe(r.S.get(2)!.cur.winner);
   });
   it('uses little data', () => { const r = play(base, [0, 2], [30, 10, 0], 20); expect(r.w.bytes / 20 / 2 / 1024).toBeLessThan(8); });
   it('shows each knockout once even when frames are replayed', () => { const r = play({ ...base, chars: [7, -1, 5, -1] }, [0, 2], [80, 30, 0.05], 60); const a = r.evs.get(0)!.filter((t) => t === 'fight').length, b = r.evs.get(2)!.filter((t) => t === 'fight').length; expect(Math.abs(a - b)).toBeLessThanOrEqual(1); expect(r.S.get(0)!.cur.ph).toBeGreaterThanOrEqual(Ph.Intro); void hashMatch; });

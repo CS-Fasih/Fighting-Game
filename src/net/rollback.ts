@@ -1,5 +1,5 @@
 import { copyMatch, createMatch, hashMatch, setOwner, step } from '../sim/engine';
-import type { GameEvent, Match, MatchCfg } from '../sim/types';
+import { Ph, type GameEvent, type Match, type MatchCfg } from '../sim/types';
 import { STEP, type Session } from '../game/session';
 
 // Rollback netcode.
@@ -37,6 +37,8 @@ export class RollbackSession implements Session {
 
   /** last frame for which everybody's real input is known */
   get confirmed(): number { return Math.min(...this.humans.map((p) => (this.cutOf(p) ? Infinity : this.last[p])), this.frame + MAX_ROLLBACK); }
+  /** the match is over and nothing that is still on its way can change how it ended */
+  get settled(): boolean { return this.cur.ph === Ph.Over && this.confirmed >= this.cur.f - this.cur.pf; }
   private cutOf(p: number) { return this.cuts.find((c) => c.player === p); }
 
   private inputFor(p: number, f: number): number {

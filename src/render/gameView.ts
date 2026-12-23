@@ -50,7 +50,7 @@ export class GameView {
     await prime(this.renderer, [...(stage as Stage).textures, ...(as as ({ a: ModelAsset; t?: (THREE.Texture | undefined)[] } | null)[]).flatMap((e) => (e ? [...e.a.maps.flatMap((m) => [m.color, m.normal, m.surface]), ...(e.t ?? [])] : []))]);
     this.stage = stage as Stage; this.scene.add(this.stage.group); this.sun.setup(this.stage, this.renderer, this.scene);
     cfg.chars.forEach((c, i) => { const e = as[i] as { a: ModelAsset; t?: (THREE.Texture | undefined)[]; g?: boolean } | null; if (!e) { this.views[i] = null; this.trails[i] = null; return; } const v = new FighterView(e.a, c, e.t); if (e.g) v.model.gild(); this.views[i] = v; this.scene.add(v.group, v.shadow); const t = new Trail(v.look.trail); this.trails[i] = t; this.scene.add(t.mesh); });
-    this.debris = new Debris(this.stage.def.id); this.scene.add(this.debris.group);
+    this.fx.wet = this.stage.def.wet >= 1; this.debris = new Debris(this.stage.def.id); this.scene.add(this.debris.group);
     this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
     } finally { done(); }
   }

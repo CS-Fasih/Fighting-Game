@@ -113,6 +113,8 @@ export class Online {
   silence(): number { const s = this.session; return s ? Math.max(0, ...s.humans.filter((p) => p !== this.room?.you && !this.gone.has(p)).map((p) => s.lastHeard(p))) : 0; }
   /** true when a whole side has walked away, so the fight cannot continue */
   forfeit(): number { const s = this.session; if (!s) return -1; const out = [0, 1].map((t) => { const h = s.humans.filter((p) => p >> 1 === t); return h.length > 0 && h.every((p) => this.gone.has(p)); }); return out[0] && !out[1] ? 1 : out[1] && !out[0] ? 0 : -1; }
+  /** the server knows how it ended */
+  get told() { return this.reported; }
   report(winner: number, hash: number) { if (this.reported) return; this.reported = true; this.send({ t: 'res', w: winner, h: hash }); }
   name(seat: number) { return this.names.get(seat) ?? ''; }
   isGone(seat: number) { return this.gone.has(seat); }
