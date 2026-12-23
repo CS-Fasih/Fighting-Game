@@ -8,7 +8,7 @@ const all = ROSTER[A].moves.map((_, i) => i), list = u.get('cast') ? all.filter(
 const cv = document.getElementById('c') as HTMLCanvasElement, out = document.getElementById('o') as HTMLCanvasElement; cv.style.width = W + 'px'; cv.style.height = H + 'px'; out.width = W * N; out.height = H * list.length; const g = out.getContext('2d')!;
 (async () => {
   const cfg = { chars: [A, -1, B, -1], owner: [0, 0, 2, 2], ai: [0, 0, 0, 0], rounds: 1, time: 0, rule: 'one' as const, stage: n('stage', 0), seed: 3, training: true } as any;
-  await Promise.all([['Bungee', 'Bungee.woff2']].map(([n, u]) => new FontFace(n, `url(/assets/fonts/${u})`).load().then((x) => (document as any).fonts.add(x)))).catch(() => 0);
+  await Promise.all([['Bungee', 'Bungee.woff2'], ['BungeeInline', 'BungeeInline.woff2'], ['Marker', 'Marker.woff2']].map(([n, u]) => new FontFace(n, `url(/assets/fonts/${u})`).load().then((x) => (document as any).fonts.add(x)))).catch(() => 0);
   const v = new GameView(cv); v.setQuality((u.get('q') ?? 'medium') as any); await v.load(cfg, [{}, {}, {}, {}]); const draw = v.renderer.render.bind(v.renderer); let on = false; v.renderer.render = ((s: any, c: any) => { if (on) draw(s, c); }) as any;
   for (let row = 0; row < list.length; row++) {
     const m = ROSTER[A].moves[list[row]] as any, h0 = m.hits?.[0], start = h0?.at ?? h0?.f ?? h0?.from ?? (Array.isArray(h0) ? h0[0] : m.grab ? 12 : Math.round(m.total * 0.4)), cur = createMatch(cfg), prev = createMatch(cfg), s = m.grab ? Math.min(sep, 0.75) : sep; cur.ph = Ph.Fight; cur.fs[0].x = Math.round(-dir * s * 0.5 * M); cur.fs[2].x = Math.round(dir * s * 0.5 * M); cur.fs[0].st = cur.fs[2].st = St.Idle; cur.fs[0].meter = 1000; copyMatch(prev, cur); v.fx.clear();

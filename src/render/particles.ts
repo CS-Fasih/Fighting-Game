@@ -46,7 +46,7 @@ function atlas(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(cv); t.generateMipmaps = true; return t;
 }
 
-export interface Emit { x: number; y: number; z?: number; vx?: number; vy?: number; vz?: number; g?: number; drag?: number; s0: number; s1: number; rot?: number; spin?: number; life: number; tile: number; color: THREE.ColorRepresentation; add?: number; a?: number; stretch?: number; flat?: boolean; delay?: number; }
+export interface Emit { x: number; y: number; z?: number; vx?: number; vy?: number; vz?: number; g?: number; drag?: number; s0: number; s1: number; rot?: number; spin?: number; life: number; tile: number; color: THREE.ColorRepresentation; add?: number; a?: number; stretch?: number; flat?: boolean; delay?: number; /** metres nearer to the camera (+) or behind (-) without changing the picture: keeps big glows from cutting through bodies */ lift?: number; }
 
 const MAX = 520;
 export class Particles {
@@ -59,7 +59,7 @@ export class Particles {
     for (const a of [this.aPos, this.aData, this.aCol]) a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iPos', this.aPos); g.setAttribute('iData', this.aData); g.setAttribute('iCol', this.aCol);
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, uniforms: { map: { value: atlas() }, res: light.uRes },
-      vertexShader: `attribute vec4 iPos,iData,iCol;varying vec2 u;varying vec4 c;varying float ad,gy;void main(){float tile=floor(iData.x+.5);u=(vec2(mod(tile,8.),3.-floor(tile/8.))+uv)/vec2(8.,4.);c=iCol;ad=iData.w;float s=sin(iData.y),k=cos(iData.y);vec2 q=position.xy*vec2(abs(iData.z),1.)*iPos.w;q=mat2(k,s,-s,k)*q;vec4 p;gy=1.;if(iData.z<0.)p=viewMatrix*vec4(iPos.xyz+vec3(q.x,0.,q.y),1.);else{p=viewMatrix*vec4(iPos.xyz,1.)+vec4(q,0.,0.);gy=(iPos.y+q.y)/clamp(iPos.w*.22,.02,.6);}gl_Position=projectionMatrix*p;}`,
+      vertexShader: `attribute vec4 iPos,iData,iCol;varying vec2 u;varying vec4 c;varying float ad,gy;void main(){float tile=floor(iData.x+.5),lift=(iData.x-tile)*5.;u=(vec2(mod(tile,8.),3.-floor(tile/8.))+uv)/vec2(8.,4.);c=iCol;ad=iData.w;float s=sin(iData.y),k=cos(iData.y);vec2 q=position.xy*vec2(abs(iData.z),1.)*iPos.w;q=mat2(k,s,-s,k)*q;vec4 p;gy=1.;if(iData.z<0.)p=viewMatrix*vec4(iPos.xyz+vec3(q.x,0.,q.y),1.);else{p=viewMatrix*vec4(iPos.xyz,1.)+vec4(q,0.,0.);float k2=max(.05,1.+lift/min(-.5,p.z));p.xyz*=k2;gy=mix(cameraPosition.y,iPos.y+q.y,k2)/clamp(iPos.w*.22,.02,.6);}gl_Position=projectionMatrix*p;}`,
       fragmentShader: `uniform sampler2D map;varying vec2 u;varying vec4 c;varying float ad,gy;void main(){vec4 t=texture2D(map,u);float a=t.a*c.a*smoothstep(0.,1.,gy);if(a<.004)discard;gl_FragColor=vec4(t.rgb*c.rgb*a,a*(1.-ad));}`,
     });
     this.mesh = new THREE.InstancedMesh(g, m, MAX); this.mesh.frustumCulled = false; this.mesh.renderOrder = 8; this.mesh.count = 0;
@@ -67,7 +67,7 @@ export class Particles {
   add(e: Emit) {
     const i = this.cur; this.cur = (this.cur + 1) % MAX; this.n = Math.max(this.n, i + 1); const o = i * 8, { p, q, r } = this; C.set(e.color).convertLinearToSRGB();
     p[o] = e.x; p[o + 1] = e.y; p[o + 2] = e.z ?? 0.25; p[o + 3] = e.vx ?? 0; p[o + 4] = e.vy ?? 0; p[o + 5] = e.vz ?? 0; p[o + 6] = e.g ?? 0; p[o + 7] = e.drag ?? 0;
-    q[o] = e.s0; q[o + 1] = e.s1; q[o + 2] = e.rot ?? 0; q[o + 3] = e.spin ?? 0; q[o + 4] = e.life; q[o + 5] = -(e.delay ?? 0); q[o + 6] = e.tile; q[o + 7] = e.add ?? 1;
+    q[o] = e.s0; q[o + 1] = e.s1; q[o + 2] = e.rot ?? 0; q[o + 3] = e.spin ?? 0; q[o + 4] = e.life; q[o + 5] = -(e.delay ?? 0); q[o + 6] = e.tile + (e.flat ? 0 : e.lift ?? (e.tile <= Tile.star2 ? 0.8 : 0)) * 0.2; q[o + 7] = e.add ?? 1;
     r[o] = C.r; r[o + 1] = C.g; r[o + 2] = C.b; r[o + 3] = e.a ?? 1; r[o + 4] = e.stretch ?? 0; r[o + 5] = e.flat ? 1 : 0; this.live[i] = 1;
   }
   update(dt: number) {
