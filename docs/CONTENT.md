@@ -46,6 +46,10 @@ Hand tools are modelled in `src/render/props.ts`, the big things of the super mo
 
 Each arena is a small program in `tools/arenas/places` that builds real geometry with the kit in `tools/arenas/kit.py`. `arena.sh NAME` puts it together, calculates the light with Blender Cycles and writes `public/assets/arenas/NAME`. Colours, lamps and moving parts are all in that one file. How the place lights the fighters is in `src/render/stage.ts`.
 
+What breaks loose when somebody crashes into the edge (planks, cans, parcels, sardines) is modelled in `src/render/debris.ts`, one list per arena. Open `/dev/debris.html` to see all of it, and `/dev/fight.html?stage=1&ev=wall` to see it fly.
+
+The replay of the last knockout is in `src/game/replay.ts`; its camera is `film` in `src/render/gameView.ts`.
+
 ## Look at your changes
 
 With `npm run dev` running:
