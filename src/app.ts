@@ -64,7 +64,7 @@ export class App {
     catch (e) { console.error(e); this.busy = false; vs?.el.remove(); await this.shutter(false); this.afterFight && this.go(this.afterFight); return; }
     const f = (this.fight = new Fight(this, o)); this.hud.reset(f.cur, o.names); this.hud.el.classList.add('on'); this.pad.release(); this.pad.place(); f.tick(1 / 60); this.locked = false; this.busy = false; if (vs) { vs.el.classList.add('gone'); audio.sfx('dash', 0.6, { rate: 0.8 }); window.setTimeout(() => vs.el.remove(), 420); } else await this.shutter(false);
   }
-  private stopFight() { for (const e of this.hud.el.querySelectorAll('.trainbar,.lesson')) e.remove(); this.pauseEl?.close(); this.pauseEl = null; this.fight = null; this.hud.el.classList.remove('on'); this.pad.release(); this.view.unload(); audio.hush(); audio.dim(false); }
+  private stopFight() { for (const e of this.hud.el.querySelectorAll('.trainbar,.lesson')) e.remove(); this.pauseEl?.close(); this.pauseEl = null; this.fight = null; this.hud.el.classList.remove('on'); this.hud.film(false); this.pad.release(); this.view.unload(); audio.hush(); audio.dim(false); }
   /** leave the arena and show a menu */
   async leave(to: MakeScreen, ad = false) { if (this.busy) return; this.busy = true; this.locked = true; await this.shutter(true); this.stopFight(); this.screen?.leave?.(); clear(this.ui); this.screen = null; if (ad) await betweenFights(); this.busy = false; this.go(to); await this.shutter(false); }
 

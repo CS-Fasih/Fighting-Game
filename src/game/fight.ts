@@ -8,6 +8,8 @@ import { MAX_METER, Ph, type GameEvent, type MatchCfg } from '../sim/types';
 import type { Online } from '../net/online';
 import type { RollbackSession } from '../net/rollback';
 import type { App } from '../app';
+import { save } from '../meta/save';
+import { Replay } from './replay';
 import { LocalSession, type Session } from './session';
 
 /** what the player did in a fight; feeds pay, daily tasks and the shift report */
@@ -23,15 +25,25 @@ export interface FightOpts {
 export class Fight {
   readonly session: Session; readonly tally: Tally = { won: false, draw: false, rounds: [0, 0], combo: 0, damage: 0, counters: 0, finishers: 0, perfects: 0, powers: 0, throws: 0, walls: 0, swaps: 0, frames: 0 };
   done = false; private endT = 0; private sounds: FightSounds; private lastFrame = -1; walkover = -1;
-  constructor(readonly app: App, readonly o: FightOpts) { this.session = o.session ?? new LocalSession(o.cfg); this.sounds = new FightSounds(o.kind === 'training' || o.kind === 'lesson'); if (o.song !== false) audio.music(SONG[o.cfg.stage] ?? 'fightA'); }
+  constructor(readonly app: App, readonly o: FightOpts) { this.session = o.session ?? new LocalSession(o.cfg); this.sounds = new FightSounds(o.kind === 'training' || o.kind === 'lesson'); if (o.song !== false) audio.music(SONG[o.cfg.stage] ?? 'fightA'); if (!o.session && !o.online && o.kind !== 'training' && o.kind !== 'lesson') this.replay = new Replay(o.cfg); }
   get cur() { return this.session.cur; }
+  /** the last blow of a match is shown once more; not online, where both phones must keep the same time */
+  private replay: Replay | null = null; private held: GameEvent[] = []; private quiet = 0; private tapped = false; private readonly tap = () => { this.tapped = true; };
+  private film(dt: number) {
+    const { app } = this, R = this.replay!; if (app.locked) dt = 0; this.quiet += dt; const skip = this.quiet > 0.5 && (this.tapped || app.input.read(0) !== 0), q = skip ? null : R.play(dt), v = app.view;
+    if (q) { if (q.ev.length) { v.events(q.ev, q.cur); for (const e of q.ev) if (e.t === 'ko') { audio.sfx('superhit', 0.9, { rate: 0.55 }); audio.sfx('ooh', 0.6, { rate: 0.8 }); } else if (e.t === 'hit' || e.t === 'counter' || e.t === 'cinehit') audio.sfx('heavy1', 0.8, { rate: 0.6 }); else if (e.t === 'move') audio.sfx('whoosh2', 0.5, { rate: 0.6 }); } v.film!.t = q.t; v.frame(q.cur, q.prev, q.alpha, q.dt); return; }
+    removeEventListener('pointerdown', this.tap); R.stop(); v.film = null; v.cut(); app.hud.film(false); audio.dim(false); this.session.paused = false; const evs = this.held; this.held = []; this.play(evs);
+  }
+  private play(evs: GameEvent[]) { const { app } = this, m = this.cur; app.view.events(evs, m); app.hud.events(evs, m, (x, y) => app.view.project(x, y)); this.sounds.events(evs, m); this.count(evs); }
   /** online fights carry on behind the pause menu */
   get canPause() { return !this.o.online; }
 
   tick(dt: number) {
+    if (this.replay?.on) { this.film(dt); return; }
     const { app, o } = this, s = this.session; const two = o.kind === 'local';
     const evs = s.tick(dt, () => { const a = app.input.read(0); if (o.online) return [app.locked ? 0 : a, 0, 0, 0]; const b = two ? app.input.read(1) : 0; const b4 = [0, 0, 0, 0]; b4[o.team * 2] = app.locked ? 0 : a; if (two) b4[(1 - o.team) * 2] = app.locked ? 0 : b; if (o.extra) for (let i = 0; i < 4; i++) b4[i] = o.extra(i, b4[i]); return b4; });
-    const m = s.cur; if (evs.length) { app.view.events(evs, m); app.hud.events(evs, m, (x, y) => app.view.project(x, y)); this.sounds.events(evs, m); this.count(evs); }
+    const m = s.cur; const R = this.replay; if (R) { if (m.ph === Ph.RoundEnd && m.pf <= 6 && R.ready && Math.max(m.w0, m.w1) >= m.cfg.rounds && evs.some((e) => e.t === 'win') && save().set.replay) { this.held = evs; s.paused = true; this.quiet = 0; this.tapped = false; window.setTimeout(() => { this.tapped = false; addEventListener('pointerdown', this.tap); }, 400); R.start(); app.view.film = { side: act(m, m.winner === 1 ? 1 : 0).x < act(m, m.winner === 1 ? 0 : 1).x ? -1 : 1, t: 0 }; app.view.cut(); app.hud.film(true); audio.dim(true); audio.sfx('dash', 0.6, { rate: 0.5 }); return; } R.record(m, evs); }
+    if (evs.length) this.play(evs);
     app.view.frame(m, s.prev, s.alpha, dt, s.corrected); s.corrected = false; const on = o.online, r = o.session;
     app.hud.update(m, dt, on && r ? { ping: Math.round(r.stats.ping || on.ping), wait: on.silence() > 0.9 ? 'WAITING FOR THE OTHER SIDE' : '' } : null);
     const f = act(m, o.team), p = mate(m, f); app.pad.state(f.meter >= MAX_METER, p.c >= 0 && p.hp > 0, p.c >= 0 && canTag(m, f)); o.onFrame?.(this, evs, dt); if (this.done) return;

@@ -52,7 +52,7 @@ export class GameView {
     this.use(this.quality); this.mode = ''; this.offset = this.offNow = 0; this.camera.clearViewOffset(); for (const c of this.slip) c.x = c.y = 0; this.renderer.compile(this.scene, this.camera);
     } finally { done(); }
   }
-  unload() { this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
+  unload() { this.film = null; this.stage?.dispose(); this.stage = null; this.fx.clear(); this.show.stop(); this.views.forEach((v, i) => { v?.dispose(); this.trails[i]?.mesh.removeFromParent(); }); this.views = [null, null, null, null]; this.trails = []; }
 
   /** effects for things that just happened */
   events(evs: GameEvent[], s: Match) {
@@ -97,6 +97,10 @@ export class GameView {
 
   // ------------------------------------------------------------------------------------------------ camera
   private orbit = 0;
+  /** the replay camera: low, close and from behind the winner; t runs from 0 to 1 */
+  film: { side: 1 | -1; t: number } | null = null;
+  /** jump to another moment: nothing may glide over from the old one */
+  cut() { this.fx.clear(); this.show.stop(); this.mode = ''; this.fx.shake = 0; this.punch = 0; for (const v of this.views) v?.snap(); }
   private direct(s: Match, a: number, dt: number) {
     const A = act(s, 0), B = act(s, 1), P = T1, L = T2; let mode = 'fight', k = 7;
     const X = (f: typeof A) => this.views[who(f)]?.group.position.x ?? f.x / M, H = (f: typeof A) => this.views[who(f)]?.model.rig.height ?? 1.75;
@@ -106,7 +110,8 @@ export class GameView {
     const za = this.views[who(A)]?.group.position.z ?? 0, zb = this.views[who(B)]?.group.position.z ?? 0, line = Math.atan2(zb - za, Math.max(0.9, sep)) * (bx >= ax ? 1 : -1); const want = mid * 0.032 + Math.max(-0.3, Math.min(0.3, line * 0.75)); this.orbit += (want - this.orbit) * Math.min(1, dt * (Math.abs(line) > 0.03 ? 6 : 2.2));
     P.x = mid + Math.sin(this.orbit) * dist + Math.sin(this.time * 0.61) * 0.018; P.z = Math.cos(this.orbit) * dist; P.y += Math.sin(this.time * 0.83) * 0.01;
     let dark = 0; const close = s.freeze > 0 && s.freezeBy >= 0; for (const f of [A, B]) { const v = this.views[who(f)]; if (v) v.hidden = close && s.freezeBy !== who(f); }
-    if (s.ph === Ph.Intro && s.round === 1) { const t = (s.pf + a) / INTRO_FIRST; const f = t < 0.4 ? A : B, h = H(f), x = X(f), q = t < 0.4 ? t / 0.4 : (t - 0.4) / 0.4; if (t < 0.8) { mode = t < 0.4 ? 'ia' : 'ib'; P.set(x + f.face * (0.55 - 0.3 * q), h * 0.8, 2.5 + 0.35 * q); L.set(x + f.face * 0.05, h * 0.72, 0); } else k = 5; }
+    if (this.film) { const { side, t } = this.film, yaw = side * (0.98 - 0.62 * io(t)), d = 4.15 - 0.35 * Math.sin(t * Math.PI) + (tall - 1.75) * 1.4 + top * 0.5 + Math.max(0, sep - 1.6) * 0.6; mode = 'film'; k = 12; P.set(mid + Math.sin(yaw) * d, 0.6 + 0.45 * t + top * 0.3, Math.cos(yaw) * d); L.set(mid + side * -0.1, 1.04 + (tall - 1.75) * 0.4 + top * 0.5 - 0.12 * t, 0); dark = 0.12; }
+    else if (s.ph === Ph.Intro && s.round === 1) { const t = (s.pf + a) / INTRO_FIRST; const f = t < 0.4 ? A : B, h = H(f), x = X(f), q = t < 0.4 ? t / 0.4 : (t - 0.4) / 0.4; if (t < 0.8) { mode = t < 0.4 ? 'ia' : 'ib'; P.set(x + f.face * (0.55 - 0.3 * q), h * 0.8, 2.5 + 0.35 * q); L.set(x + f.face * 0.05, h * 0.72, 0); } else k = 5; }
     else if (s.freeze > 0 && s.freezeBy >= 0) { const f = s.fs[s.freezeBy], h = H(f), q = 1 - s.freeze / 44; mode = 'super'; P.set(X(f) + f.face * mix(1.25, 0.95, q), h * 0.86, mix(2.0, 1.75, q)); L.set(X(f) + f.face * 0.1, h * 0.85, 0); dark = 1; }
     else if (A.st === St.Cine || B.st === St.Cine) { const f = A.st === St.Cine && A.mv >= 0 ? A : B, dur = ROSTER[f.c].moves[f.mv]?.super?.dur ?? 150, n = Math.floor(f.sf / 38), last = f.sf > dur - 62; mode = 'cine' + this.cineSeed + (last ? 'L' : n); const v = last ? [0.12 * f.face, 6, 1.5] : [[0.62, 4.2, 1.0], [-0.5, 4.5, 1.7], [0.3, 3.7, 0.8], [-0.2, 4.9, 1.9]][n % 4]; const an = v[0] * f.face + (f.sf % 38) * 0.004; P.set(mid + Math.sin(an) * v[1], v[2], Math.cos(an) * v[1]); L.set(mid, 1.15, 0); dark = 0.85; k = 9; }
     else if (A.st === St.Grab || B.st === St.Grab) { P.z = Math.min(P.z, 4.3); P.x += 0.5 * (A.st === St.Grab ? A.face : B.face); P.y = 1.35; k = 5; }

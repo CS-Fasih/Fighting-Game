@@ -3,7 +3,7 @@ import { Preferences } from '@capacitor/preferences';
 
 // Everything the player owns lives on their phone. Nothing here is personal data: the id is random.
 
-export interface Settings { music: number; sfx: number; voice: number; quality: 'auto' | 'low' | 'medium' | 'high'; size: number; opacity: number; fixed: boolean; swap: boolean; haptics: boolean; fps: boolean; }
+export interface Settings { music: number; sfx: number; voice: number; quality: 'auto' | 'low' | 'medium' | 'high'; size: number; opacity: number; fixed: boolean; swap: boolean; haptics: boolean; fps: boolean; /** show the knockout once more */ replay: boolean; }
 /** the last fight that was set up, so the next one is one tap away */
 export interface Setup { a: number[]; b: number[]; lv: number; rounds: number; time: number; rule: 'one' | 'all'; stage: number; }
 /** a Night Shift in progress */
@@ -25,7 +25,7 @@ export function fresh(): Save {
   return {
     v: 1, id: word(12), key: word(20), name: '', named: false, tips: 600, xp: 0, main: 'joule', owned: ['joule', 'broth', 'stat', 'velvet', 'dirtnap', 'sameday'], skins: [], wear: {}, arcade: {},
     stats: { fights: 0, wins: 0, streak: 0, bestStreak: 0, combo: 0, finishers: 0, perfects: 0, online: 0, onlineWins: 0 }, day: '', card: 0, cardDay: '', missions: [], adsToday: 0, pass: { points: 0, premium: false, got: [], gotP: [] }, noAds: false, bought: [], receipts: [], lessons: 0,
-    set: { music: 0.6, sfx: 0.9, voice: 1, quality: 'auto', size: 1, opacity: 0.8, fixed: false, swap: false, haptics: true, fps: false }, seen: [], vs: { a: [0], b: [5], lv: 3, rounds: 2, time: 60, rule: 'one', stage: 0 }, tag: { a: [0, 1], b: [3, 5], lv: 3, rounds: 2, time: 60, rule: 'one', stage: 5 }, run: null, online: { a: [0, 1], mode: 'solo' },
+    set: { music: 0.6, sfx: 0.9, voice: 1, quality: 'auto', size: 1, opacity: 0.8, fixed: false, swap: false, haptics: true, fps: false, replay: true }, seen: [], vs: { a: [0], b: [5], lv: 3, rounds: 2, time: 60, rule: 'one', stage: 0 }, tag: { a: [0, 1], b: [3, 5], lv: 3, rounds: 2, time: 60, rule: 'one', stage: 5 }, run: null, online: { a: [0, 1], mode: 'solo' },
   };
 }
 /** fill in anything an older version did not have yet */

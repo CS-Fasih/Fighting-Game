@@ -12,7 +12,9 @@ interface Side { root: HTMLElement; face: HTMLImageElement; name: HTMLElement; h
 
 export class Hud {
   readonly el: HTMLElement; private L: Side; private R: Side; private clock: HTMLElement; private ring: SVGCircleElement; private big: HTMLElement; private calls: HTMLElement; private banner: HTMLElement; private notes: HTMLElement; private net: HTMLElement; private sec = -1; private mid: HTMLElement; private beat: HTMLElement; private training: HTMLElement; private flashT = 0;
-  onPause: (() => void) | null = null; names: (string | null)[] = [null, null, null, null];
+  onPause: (() => void) | null = null;
+  /** film bars and the word REPLAY instead of the bars and clock */
+  film(on: boolean) { this.el.classList.toggle('film', on); if (on && !this.el.querySelector('.reel')) this.el.append(h('div', { class: 'reel' }, h('b', null, 'REPLAY'), h('span', null, 'Press anything to skip'))); } names: (string | null)[] = [null, null, null, null];
   constructor() {
     const side = (k: 'l' | 'r'): Side => {
       const q = {} as Side; q.root = h('div', { class: 'side ' + k },

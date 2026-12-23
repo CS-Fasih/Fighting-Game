@@ -18,6 +18,8 @@ button:focus-visible{outline:.2rem solid var(--yellow);outline-offset:.15rem}
 
 /* ---------- fight display ---------- */
 .hud{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s}.hud.on{opacity:1}
+.hud>*{transition:opacity .18s}.hud.film>:not(.reel){opacity:0!important}.hud.film~.pad{opacity:0!important}.reel{position:absolute;inset:0;opacity:0;font:700 1rem Barlow}.hud.film .reel{opacity:1}.reel::before,.reel::after{content:'';position:absolute;left:0;right:0;height:0;background:#07050d;transition:height .28s ease-out}.reel::before{top:0}.reel::after{bottom:0}.hud.film .reel::before,.hud.film .reel::after{height:11%}
+.reel b{position:absolute;left:calc(1.6rem + var(--sl));top:2.2%;font:1.5rem/1 Bungee;color:#fff;letter-spacing:.06em}.reel b::before{content:'';display:inline-block;width:.8rem;height:.8rem;margin-right:.6rem;border-radius:50%;background:#ff3b3b;animation:rec 1s steps(2,jump-none) infinite}@keyframes rec{to{opacity:.15}}.reel b,.reel span{z-index:1}.reel span{position:absolute;right:calc(1.6rem + var(--sr));bottom:3.4%;color:#b9b2cc}
 .hud .top{position:absolute;left:calc(1rem + var(--sl));right:calc(1rem + var(--sr));top:calc(.7rem + var(--st));display:grid;grid-template-columns:1fr 6.2rem 1fr;gap:.7rem;align-items:start}
 .side{display:flex;gap:.6rem;position:relative;--c:var(--orange)}.side.r{flex-direction:row-reverse;--k:var(--blue)}.side.l{--k:var(--orange)}
 .badge{width:4.7rem;height:4.7rem;flex:none;background:var(--k);border:.22rem solid var(--ink);box-shadow:0 0 0 .14rem var(--cream);transform:skewX(-6deg);overflow:hidden;border-radius:.35rem}.side.r .badge{transform:skewX(6deg)}
